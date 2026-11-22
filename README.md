@@ -14,7 +14,7 @@ Katalog berisi data contoh. Gunakan data peserta sintetis saat mencoba alur pend
 | Lapisan | Teknologi |
 | --- | --- |
 | Culture API | Node.js 24.13+, TypeScript, Express 5, Zod, SQLite bawaan Node melalui `node:sqlite` |
-| Expo Mobile | Expo SDK 54, React Native 0.81, React 19, TypeScript, Expo Router 6, React Native Web |
+| Expo Mobile | Expo SDK 58, React Native 0.88, React 19.3, TypeScript, Expo Router 58, React Native Web |
 | Pengujian dan kualitas | Node test runner, TypeScript, ESLint. Verifikasi alur Web menggunakan Playwright dan Edge |
 | Deployment | Dockerfile berbasis `node:24-bookworm-slim`, Docker Compose v2, dan template Cloudflare Tunnel |
 
@@ -95,7 +95,7 @@ Buka [Expo Web di localhost:8096](http://localhost:8096). Pilih **Jelajah → Ub
 
 **HP Android melalui Expo Go.**
 
-1. Pasang [Expo Go untuk SDK 54 di Android](https://expo.dev/go?device=true&platform=android&sdkVersion=54) dan sambungkan HP serta komputer ke Wi-Fi yang sama.
+1. Pasang [Expo Go untuk SDK 58 di Android](https://expo.dev/go?device=true&platform=android&sdkVersion=58) dan sambungkan HP serta komputer ke Wi-Fi yang sama.
 2. Jalankan kembali Culture API dengan `$env:HOST = '0.0.0.0'`. Temukan IPv4 adaptor Wi-Fi komputer dengan `ipconfig` dan buka `http://<IPv4-komputer>:39020/ready` dari browser HP. Izinkan akses jaringan privat di firewall Windows bila diperlukan.
 3. Dari `apps/mobile`, ganti placeholder dengan IPv4 komputer, jalankan Expo, dan pindai QR melalui Expo Go.
 
@@ -105,6 +105,18 @@ npm.cmd start -- --go --lan
 ```
 
 Untuk Android Emulator gunakan `http://10.0.2.2:39020/api`. Jika origin HTTPS sudah diverifikasi, gunakan URL HTTPS yang berakhiran `/api` dan mulai ulang Metro. Bundel Android sudah berhasil diekspor. Langkah menjalankan aplikasi di HP atau emulator masih perlu diverifikasi. Di HP, cek katalog dan detail, coba login tidak valid, masuk dengan akun demo, lalu pastikan pendaftaran sintetis mengubah kuota. Matikan jaringan sementara untuk memeriksa pesan error dan opsi Coba lagi.
+
+**iPhone melalui Expo Go.** Pasang Expo Go yang mendukung SDK 58 dan sambungkan iPhone serta komputer ke Wi-Fi yang sama. Ikuti langkah LAN di atas untuk memulai Culture API dengan `HOST=0.0.0.0`. Pastikan Safari di iPhone dapat membuka `http://<IPv4-komputer>:39020/ready`.
+
+Jalankan dari `apps/mobile`, lalu pindai QR dengan Kamera iPhone. Gunakan akun Expo yang sama di Expo CLI dan Expo Go.
+
+```powershell
+npx.cmd expo login
+$env:EXPO_PUBLIC_CULTURE_API_URL = 'http://<IPv4-komputer>:39020/api'
+npx.cmd expo start --go --lan --clear
+```
+
+Lihat [panduan login Expo Go untuk iOS](https://docs.expo.dev/troubleshooting/expo-go-sign-in-required/).
 
 ## Endpoint Culture API
 
