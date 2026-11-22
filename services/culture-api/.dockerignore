@@ -1,0 +1,10 @@
+node_modules
+data
+.env*
+test
+
+**/*.sqlite*
+**/*.db*
+**/*.pem
+**/*.key
+coverage

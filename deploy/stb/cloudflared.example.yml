@@ -1,0 +1,6 @@
+tunnel: "<TUNNEL_UUID>"
+credentials-file: "/absolute/private/path/<TUNNEL_UUID>.json"
+ingress:
+  - hostname: "<COURSE_HOSTNAME>"
+    service: http://127.0.0.1:3000
+  - service: http_status:404

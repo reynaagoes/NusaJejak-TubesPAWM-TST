@@ -1,0 +1,10 @@
+{
+  "expo": {
+    "name": "NusaJejak",
+    "slug": "nusajejak-tugas2",
+    "scheme": "nusajejak",
+    "plugins": ["expo-router"],
+    "userInterfaceStyle": "light",
+    "web": { "output": "single" }
+  }
+}
