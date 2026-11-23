@@ -1,13 +1,9 @@
-import { randomBytes, timingSafeEqual, createHash } from 'node:crypto';
 import express, { type ErrorRequestHandler, type RequestHandler, type Response } from 'express';
 import { z } from 'zod';
-import { destinations, events } from './catalog.ts';
+import { createAuth } from './auth.ts';
+import { catalog, destinationCard, destinations, type CulturalEvent } from './catalog.ts';
 import { availability, registrationSchema } from './domain.ts';
 import type { createStore } from './store.ts';
-
-const loginSchema = z.object({ email: z.string().trim().email().max(120).toLowerCase(), password: z.string().min(8).max(128) }).strict();
-const hash = (value: string) => createHash('sha256').update(value).digest();
-const matches = (value: string, expected: string) => timingSafeEqual(hash(value), hash(expected));
 
 function sendError(res: Response, status: number, code: string, error: string, fields?: Record<string, string[] | undefined>) {
   return res.status(status).json({ error, code, ...(fields ? { fields } : {}) });
@@ -20,15 +16,17 @@ const requireJson: RequestHandler = (req, res, next) => {
 
 export function createApp(store: ReturnType<typeof createStore>, config: { email?: string; password?: string; webOrigin?: string } = {}) {
   const app = express();
-  const sessions = new Map<string, number>();
-  const eventSummary = (event: typeof events[number]) => ({ ...event, ...availability(event, store.count(event.id)),
-    destination: destinations.find(destination => destination.id === event.destinationId) });
-  const published = () => events.filter(event => event.status === 'PUBLISHED').sort((a, b) => a.startAt.localeCompare(b.startAt));
+  const auth = createAuth(store, config);
+  const eventSummary = (event: CulturalEvent, now: number) => {
+    const destination = catalog.getDestination(event.destinationId);
+    if (!destination) throw new Error('Event destination is missing from the catalog.');
+    return { ...event, ...availability(event, store.count(event.id), now), destination: destinationCard(destination) };
+  };
   app.disable('x-powered-by');
   app.use((req, res, next) => {
     res.vary('Origin');
     if (config.webOrigin && req.get('Origin') === config.webOrigin) {
-      res.set({ 'Access-Control-Allow-Origin': config.webOrigin, 'Access-Control-Allow-Headers': 'Content-Type, Authorization', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS' });
+      res.set({ 'Access-Control-Allow-Origin': config.webOrigin, 'Access-Control-Allow-Headers': 'Content-Type, Authorization', 'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS' });
       if (req.method === 'OPTIONS') return res.sendStatus(204);
     }
     next();
@@ -44,49 +42,35 @@ export function createApp(store: ReturnType<typeof createStore>, config: { email
       sendError(res, 503, 'NOT_READY', 'Penyimpanan belum siap.');
     }
   });
-  app.post('/api/auth/login', requireJson, (req, res) => {
-    const input = loginSchema.safeParse(req.body);
-    if (!input.success) return sendError(res, 400, 'INVALID_LOGIN', 'Email atau kata sandi tidak valid.');
-    if (!config.email || !config.password) return sendError(res, 503, 'LOGIN_UNAVAILABLE', 'Akun demo belum dikonfigurasi.');
-    if (input.data.email !== config.email || !matches(input.data.password, config.password)) {
-      return sendError(res, 401, 'INVALID_CREDENTIALS', 'Email atau kata sandi salah.');
-    }
-    const now = Date.now();
-    for (const [token, expiry] of sessions) if (expiry <= now) sessions.delete(token);
-    if (sessions.size >= 100) return sendError(res, 429, 'SESSION_LIMIT', 'Sesi demo penuh. Coba lagi nanti.');
-    const token = randomBytes(32).toString('hex');
-    sessions.set(token, now + 3_600_000);
-    res.set('Cache-Control', 'no-store').json({ token, email: config.email });
-  });
+  app.use('/api/auth', auth.router);
   app.get('/api/events', (req, res) => {
     const filters = z.object({ destinationId: z.string().min(1).optional(), upcoming: z.enum(['true', 'false']).optional() }).strict().safeParse(req.query);
     if (!filters.success) return sendError(res, 400, 'INVALID_FILTER', 'Filter kegiatan tidak valid.');
     const { destinationId, upcoming } = filters.data;
-    const items = published().filter(event => (!destinationId || event.destinationId === destinationId)
-      && (upcoming !== 'true' || Date.parse(event.endAt) >= Date.now())).map(eventSummary);
+    const now = Date.now();
+    const items = catalog.listEvents(destinationId, upcoming === 'true', now).map(event => eventSummary(event, now));
     res.json({ items });
   });
   app.get('/api/events/:id', (req, res) => {
-    const event = events.find(item => item.id === req.params.id && item.status !== 'DRAFT');
-    if (!event) return sendError(res, 404, 'EVENT_NOT_FOUND', 'Kegiatan tidak ditemukan.');
-    res.json(eventSummary(event));
+    const event = catalog.getEvent(req.params.id);
+    if (!event || event.status === 'DRAFT') return sendError(res, 404, 'EVENT_NOT_FOUND', 'Kegiatan tidak ditemukan.');
+    res.json(eventSummary(event, Date.now()));
   });
-  app.get('/api/destinations', (_req, res) => res.json({ items: destinations }));
+  app.get('/api/destinations', (_req, res) => res.json({ items: destinations.map(destinationCard) }));
   app.get('/api/destinations/:id', (req, res) => {
-    const destination = destinations.find(item => item.id === req.params.id || item.slug === req.params.id);
+    const destination = catalog.getDestination(req.params.id);
     if (!destination) return sendError(res, 404, 'DESTINATION_NOT_FOUND', 'Destinasi tidak ditemukan.');
-    res.json({ ...destination, events: published().filter(event => event.destinationId === destination.id).map(eventSummary) });
+    const now = Date.now();
+    res.json({ ...destination, events: catalog.listEvents(destination.id).map(event => eventSummary(event, now)) });
   });
-  app.post('/api/events/:id/register', requireJson, (req, res) => {
-    const token = req.get('Authorization')?.match(/^Bearer ([a-f0-9]{64})$/)?.[1];
-    if (!token || (sessions.get(token) ?? 0) <= Date.now() || !config.email) {
-      return sendError(res, 401, 'SESSION_REQUIRED', 'Silakan masuk kembali.');
-    }
+  app.post<{ id: string }>('/api/events/:id/register', requireJson, (req, res) => {
+    const session = auth.authenticate(req.get('Authorization'));
+    if (!session) return res.status(401).json(auth.sessionRequired);
     const input = registrationSchema.safeParse(req.body);
     if (!input.success) return sendError(res, 400, 'INVALID_REGISTRATION', 'Data peserta tidak valid.', input.error.flatten().fieldErrors);
-    const event = events.find(item => item.id === req.params.id && item.status !== 'DRAFT');
-    if (!event) return sendError(res, 404, 'EVENT_NOT_FOUND', 'Kegiatan tidak ditemukan.');
-    const result = store.register(event, config.email, input.data);
+    const event = catalog.getEvent(req.params.id);
+    if (!event || event.status === 'DRAFT') return sendError(res, 404, 'EVENT_NOT_FOUND', 'Kegiatan tidak ditemukan.');
+    const result = store.register(event, session.email, input.data);
     if (result.error) return sendError(res, 409, 'REGISTRATION_CONFLICT', result.error);
     res.set('Cache-Control', 'no-store').status(201).json(result);
   });

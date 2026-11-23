@@ -12,11 +12,18 @@ export const registrationSchema = z.object({
 
 export type Registration = z.output<typeof registrationSchema>;
 
+export function registrationClosure(event: CulturalEvent, now: number) {
+  if (event.status === 'CANCELLED') return 'Kegiatan ini telah dibatalkan.';
+  if (event.status !== 'PUBLISHED') return 'Kegiatan belum diterbitkan.';
+  if (!(now < Date.parse(event.startAt))) return 'Pendaftaran sudah ditutup karena kegiatan telah dimulai.';
+  return null;
+}
+
 export function availability(event: CulturalEvent, registeredCount: number, now = Date.now()) {
   const spotsLeft = event.capacity === null ? null : Math.max(0, event.capacity - registeredCount);
   return {
     registeredCount,
     spotsLeft,
-    registrationOpen: event.status === 'PUBLISHED' && now < Date.parse(event.startAt) && spotsLeft !== 0,
+    registrationOpen: registrationClosure(event, now) === null && spotsLeft !== 0,
   };
 }

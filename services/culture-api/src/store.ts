@@ -3,7 +3,7 @@ import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { CulturalEvent } from './catalog.ts';
-import { availability, type Registration } from './domain.ts';
+import { availability, registrationClosure, type Registration } from './domain.ts';
 
 export function createStore(path: string) {
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
@@ -17,21 +17,51 @@ export function createStore(path: string) {
       participants INTEGER NOT NULL CHECK (participants BETWEEN 1 AND 10),
       note TEXT, created_at TEXT NOT NULL, UNIQUE (event_id, account)
     );
+    CREATE TABLE IF NOT EXISTS accounts (
+      email TEXT PRIMARY KEY, full_name TEXT NOT NULL, salt TEXT NOT NULL, password_hash TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS auth_sessions (
+      token_hash TEXT PRIMARY KEY, email TEXT NOT NULL, expires_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS auth_sessions_email ON auth_sessions(email);
+    CREATE INDEX IF NOT EXISTS auth_sessions_expiry ON auth_sessions(expires_at);
   `);
   const totals = db.prepare('SELECT COALESCE(SUM(participants), 0) AS total FROM registrations WHERE event_id = ?');
   const exists = db.prepare('SELECT 1 FROM registrations WHERE event_id = ? AND account = ?');
   const insert = db.prepare('INSERT INTO registrations VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
   const count = (eventId: string) => Number(totals.get(eventId)?.total ?? 0);
+  const addUser = db.prepare('INSERT INTO accounts VALUES (?, ?, ?, ?) ON CONFLICT(email) DO NOTHING');
+  const user = db.prepare('SELECT full_name AS fullName, salt, password_hash AS passwordHash FROM accounts WHERE email = ?');
+  const addSession = db.prepare(`INSERT INTO auth_sessions (token_hash, email, expires_at)
+    SELECT ?, ?, ? WHERE (SELECT COUNT(*) FROM auth_sessions WHERE email = ?) < 100`);
+  const prune = db.prepare('DELETE FROM auth_sessions WHERE expires_at <= ?');
+  const session = db.prepare(`SELECT s.email, s.expires_at AS expiresAt, a.full_name AS fullName
+    FROM auth_sessions s LEFT JOIN accounts a ON a.email = s.email WHERE s.token_hash = ? AND s.expires_at > ?`);
+  const revoke = db.prepare('DELETE FROM auth_sessions WHERE token_hash = ?');
   return {
+    auth: {
+      addUser: (email: string, name: string, salt: string, hash: string) => addUser.run(email, name, salt, hash).changes === 1,
+      user: (email: string) => user.get(email) as { fullName: string; salt: string; passwordHash: string } | undefined,
+      addSession(hash: string, email: string, now: number, expiresAt: number) {
+        prune.run(now);
+        return addSession.run(hash, email, expiresAt, email).changes === 1;
+      },
+      session: (hash: string, now: number) =>
+        session.get(hash, now) as { email: string; expiresAt: number; fullName: string | null } | undefined,
+      revokeSession: (hash: string) => { revoke.run(hash); },
+    },
     count,
     check: () => db.prepare('SELECT 1 FROM registrations LIMIT 1').all(),
     close: () => db.close(),
     register(event: CulturalEvent, account: string, input: Registration) {
       db.exec('BEGIN IMMEDIATE');
       try {
-        const { registrationOpen, spotsLeft } = availability(event, count(event.id));
+        const now = Date.now();
+        const closure = registrationClosure(event, now);
+        if (closure) return { error: closure };
         if (exists.get(event.id, account)) return { error: 'Anda sudah terdaftar.' };
-        if (!registrationOpen) return { error: 'Pendaftaran ditutup atau kuota penuh.' };
+        const { spotsLeft } = availability(event, count(event.id), now);
+        if (spotsLeft === 0) return { error: 'Kuota kegiatan sudah penuh.' };
         if (spotsLeft !== null && input.participants > spotsLeft) return { error: 'Jumlah peserta melebihi sisa kuota.' };
         const id = randomUUID();
         const createdAt = new Date().toISOString();

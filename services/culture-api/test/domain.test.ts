@@ -4,12 +4,31 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
-import { events } from '../src/catalog.ts';
+import { createCatalog, destinations, events } from '../src/catalog.ts';
 import { availability, registrationSchema } from '../src/domain.ts';
 import { createStore } from '../src/store.ts';
 
 const event = events[0];
 const input = { fullName: 'Peserta Demo', email: 'peserta@example.test', phone: '081234567890', participants: 2, agree: true as const };
+
+test('rejects invalid catalog identities, relationships, dates, capacity and coordinates', () => {
+  assert.throws(() => createCatalog([...destinations, { ...destinations[0], id: 'unique-id' }], events), /destination key/);
+  assert.throws(() => createCatalog(destinations, [...events, event]), /event ID/);
+  assert.throws(() => createCatalog(destinations, [{ ...event, destinationId: 'missing' }]), /Unknown destination/);
+  assert.throws(() => createCatalog(destinations, [{ ...event, endAt: event.startAt }]), /event dates/);
+  assert.throws(() => createCatalog(destinations, [{ ...event, capacity: 1.5 }]), /event capacity/);
+  assert.throws(() => createCatalog([{ ...destinations[0], latitude: -8 }], []), /Invalid coordinates/);
+});
+
+test('shows published ongoing events until their end, with registration closed at their start', () => {
+  const end = Date.parse(event.endAt);
+  const catalog = createCatalog(destinations, [event,
+    { ...events[1], status: 'CANCELLED' }, { ...event, id: 'draft', status: 'DRAFT' }]);
+  assert.deepEqual(catalog.listEvents(undefined, true, end), [event]);
+  assert.deepEqual(catalog.listEvents(undefined, true, end + 1), []);
+  assert.deepEqual(catalog.listEvents('kotagede', false), []);
+  assert.equal(availability(event, 0, Date.parse(event.startAt)).registrationOpen, false);
+});
 
 test('availability accounts for capacity, status, and event start', () => {
   const before = Date.parse(event.startAt) - 1;
@@ -35,6 +54,9 @@ test('store enforces duplicate and capacity rules and rolls back rejected regist
     assert.match(store.register(smallEvent, 'a', input).error ?? '', /sudah/);
     assert.match(store.register(smallEvent, 'b', input).error ?? '', /kuota/);
     assert.equal(store.register(smallEvent, 'b', { ...input, participants: 1 }).status, 'CONFIRMED');
+    assert.match(store.register({ ...smallEvent, status: 'CANCELLED' }, 'a', input).error ?? '', /dibatalkan/);
+    assert.match(store.register({ ...smallEvent, startAt: '2000-01-01T00:00:00Z' }, 'c', input).error ?? '', /dimulai/);
+    assert.match(store.register(smallEvent, 'c', input).error ?? '', /penuh/);
     assert.equal(store.count(event.id), 3);
   } finally {
     store.close();
@@ -69,8 +91,9 @@ test('production startup rejects a memory database', () => {
   const result = spawnSync(process.execPath, ['src/server.ts'], {
     env: { ...process.env, NODE_ENV: 'production', DATABASE_PATH: ':memory:', DEMO_EMAIL: '', DEMO_PASSWORD: '' },
     encoding: 'utf8',
-    timeout: 5000,
+    timeout: 15000,
   });
+  assert.ifError(result.error);
   assert.equal(result.status, 1);
   assert.match(result.stderr, /Production DATABASE_PATH must be a filesystem path/);
 });
