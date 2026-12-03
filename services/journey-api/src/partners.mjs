@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 const shortText = z.string().trim().min(1).max(240);
-const timestamp = z.string().datetime({ offset: true });
+const timestamp = z.iso.datetime({ offset: true });
 const latitude = z.number().min(-90).max(90);
 const longitude = z.number().min(-180).max(180);
 
@@ -12,7 +12,7 @@ export const destinationSchema = z.object({
 
 const localLoopSchema = z.object({
   items: z.array(z.object({
-    id: z.number().int().positive().safe(), title: shortText, category: shortText.nullish(),
+    id: z.int().positive(), title: shortText, category: shortText.nullish(),
     location: shortText.nullish(), description: z.string().max(10000).nullish(),
     status: shortText, event_format: z.enum(['in_person', 'online']),
     starts_at: timestamp, ends_at: timestamp,
@@ -23,8 +23,8 @@ const parkirInSchema = z.object({
   source: z.literal('ParkirIn'), version: z.literal('v1'),
   data: z.array(z.object({
     zoneId: shortText, name: shortText, lat: latitude, lng: longitude,
-    totalSlots: z.number().int().nonnegative().safe(), freeSlots: z.number().int().nonnegative().safe(),
-    tariffPerHour: z.number().int().nonnegative().safe(), currency: z.literal('IDR'), updatedAt: timestamp,
+    totalSlots: z.int().nonnegative(), freeSlots: z.int().nonnegative(),
+    tariffPerHour: z.int().nonnegative(), currency: z.literal('IDR'), updatedAt: timestamp,
   }).refine(zone => zone.freeSlots <= zone.totalSlots)).max(200),
 });
 
