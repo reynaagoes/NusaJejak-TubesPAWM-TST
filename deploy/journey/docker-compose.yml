@@ -1,0 +1,15 @@
+services:
+  journey-api:
+    build: ../../services/journey-api
+    init: true
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${JOURNEY_API_HOST_PORT:-39021}:39021"
+    environment:
+      CULTURE_API_URL: ${CULTURE_API_URL:-https://nusajejak.stei.site}
+      WEB_ORIGIN: ${WEB_ORIGIN:-http://localhost:8081}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:39021/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 20s
+      timeout: 3s
+      retries: 3
