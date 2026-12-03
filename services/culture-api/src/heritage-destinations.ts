@@ -116,4 +116,21 @@ export const heritageDestinations = [
       sourceUrl: 'https://www.indonesia.travel/id/id/travel-ideas/heritage/sulah-nyanda-house',
     },
   }),
+  heritage({
+    slug: 'museum-kaa', name: 'Museum Konperensi Asia Afrika', regency: 'Kota Bandung', province: 'Jawa Barat',
+    category: 'Situs sejarah', latitude: -6.921216, longitude: 107.609597,
+    summary: 'Museum diplomasi di kompleks Gedung Merdeka, Jalan Asia Afrika.',
+    overview: 'Museum ini menempati kompleks tempat Konferensi Asia Afrika berlangsung pada 1955. Kunjungan dapat dimulai dari Jalan Asia Afrika No. 65.',
+    etiquette: ['Periksa jadwal kunjungan di situs museum.', 'Ikuti petunjuk petugas tentang dokumentasi di ruang pamer.'],
+    coverImageUrl: 'https://upload.wikimedia.org/wikipedia/commons/e/e8/Gedung_Merdeka_Bandung.JPG',
+    coverSourceUrl: 'https://commons.wikimedia.org/wiki/File:Gedung_Merdeka_Bandung.JPG',
+    coverCredit: 'Psetiadharma / Wikimedia Commons · Domain publik',
+    coverAsset: 'museum-kaa',
+    narrative: {
+      title: 'Dari konferensi menjadi museum',
+      body: 'Konferensi tahun 1955 mempertemukan negara-negara Asia dan Afrika di Bandung. Museum diresmikan pada 1980 untuk merawat ingatan tentang pertemuan tersebut dan pengaruhnya.',
+      sourceLabel: 'Kementerian Luar Negeri · Museum KAA',
+      sourceUrl: 'https://mkaa.kemlu.go.id/halaman/Tentang-Museum-KAA',
+    },
+  }),
 ];

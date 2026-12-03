@@ -34,12 +34,33 @@ test('HTTP catalog, authentication and registration', async (t) => {
   await t.test('health and readiness respond', async () => {
     assert.deepEqual(await (await get('/health')).json(), { status: 'ok' });
     assert.deepEqual(await (await get('/ready')).json(), { status: 'ready' });
+    assert.deepEqual(await (await get('/api/health')).json(), { status: 'ok' });
+    assert.deepEqual(await (await get('/api/ready')).json(), { status: 'ready' });
+  });
+
+  await t.test('serves the OpenAPI document and same-origin Swagger assets before the API fallback', async () => {
+    const redirect = await get('/api/docs', { redirect: 'manual' });
+    assert.equal(redirect.status, 308);
+    assert.equal(new URL(redirect.headers.get('location') ?? '', base + '/api/docs').pathname, '/api/docs/');
+    const ui = await get('/api/docs/');
+    assert.equal(ui.status, 200);
+    assert.match(await ui.text(), /swagger-ui-bundle\.js/);
+    for (const path of ['init.js', 'swagger-ui.css', 'swagger-ui-bundle.js']) {
+      const asset = await get('/api/docs/' + path);
+      assert.equal(asset.status, 200);
+      await asset.body?.cancel();
+    }
+    const spec = await (await get('/api/openapi.json')).json();
+    assert.equal(spec.openapi, '3.0.3');
+    assert.equal(spec.servers[0].url, '/');
+    assert.deepEqual(spec.paths['/api/events/{id}/register'].post.security, [{ bearerSession: [] }]);
+    assert.equal((await get('/api/docs/package.json')).status, 404);
   });
   await t.test('lists and relates events and destinations', async () => {
     const destinations = (await (await get('/api/destinations')).json()).items;
     assert.deepEqual(destinations.map((destination: { id: string }) => destination.id), [
       'ubud', 'kotagede', 'wae-rebo', 'kampung-naga', 'pulau-penyengat', 'desa-penglipuran',
-      'situs-gunung-padang', 'tenganan-pegringsingan', 'desa-trunyan', 'kanekes-baduy',
+      'situs-gunung-padang', 'tenganan-pegringsingan', 'desa-trunyan', 'kanekes-baduy', 'museum-kaa',
     ]);
     assert.equal(destinations[2].narrative, undefined);
     assert.equal((await (await get('/api/destinations/ubud')).json()).events[0].id, 'demo-tari');
@@ -53,7 +74,7 @@ test('HTTP catalog, authentication and registration', async (t) => {
     for (const { id, coverImageUrl, coverSourceUrl, coverCredit, latitude, longitude } of items.slice(2)) {
       assert.match(coverImageUrl, /^https:\/\/upload\.wikimedia\.org\//);
       assert.match(coverSourceUrl, /^https:\/\/commons\.wikimedia\.org\/wiki\/File:/);
-      assert.match(coverCredit, /CC BY/);
+      assert.match(coverCredit, /CC BY|Domain publik/);
       assert.equal(Number.isFinite(latitude) && Number.isFinite(longitude), true, id);
       const detail = await (await get('/api/destinations/' + id)).json();
       assert.match(detail.narrative.sourceUrl, /^https:\/\//);

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { createAuth } from './auth.ts';
 import { catalog, destinationCard, destinations, type CulturalEvent } from './catalog.ts';
 import { availability, registrationSchema } from './domain.ts';
+import { createDocsRouter } from './openapi.ts';
 import type { createStore } from './store.ts';
 
 function sendError(res: Response, status: number, code: string, error: string, fields?: Record<string, string[] | undefined>) {
@@ -33,8 +34,8 @@ export function createApp(store: ReturnType<typeof createStore>, config: { email
   });
   app.use(express.json({ limit: '16kb' }));
 
-  app.get('/health', (_req, res) => res.json({ status: 'ok' }));
-  app.get('/ready', (_req, res) => {
+  app.get(['/health', '/api/health'], (_req, res) => res.json({ status: 'ok' }));
+  app.get(['/ready', '/api/ready'], (_req, res) => {
     try {
       store.check();
       res.json({ status: 'ready' });
@@ -42,6 +43,7 @@ export function createApp(store: ReturnType<typeof createStore>, config: { email
       sendError(res, 503, 'NOT_READY', 'Penyimpanan belum siap.');
     }
   });
+  app.use('/api', createDocsRouter());
   app.use('/api/auth', auth.router);
   app.get('/api/events', (req, res) => {
     const filters = z.object({ destinationId: z.string().min(1).optional(), upcoming: z.enum(['true', 'false']).optional() }).strict().safeParse(req.query);

@@ -9,12 +9,24 @@ export type Destination = {
 };
 
 export const destinations: Destination[] = [
-  { id: 'ubud', slug: 'ubud', isSample: true, name: 'Ubud', province: 'Bali', regency: 'Gianyar', category: 'Seni', summary: 'Seni pertunjukan dan kriya di Bali.', overview: 'Jelajahi karya perajin dan seni pertunjukan setempat.', etiquette: ['Minta izin sebelum memotret.'] },
+  {
+    id: 'ubud', slug: 'ubud', isSample: true, name: 'Ubud', province: 'Bali', regency: 'Gianyar',
+    category: 'Seni', summary: 'Seni pertunjukan dan kriya di Bali.',
+    overview: 'Jelajahi karya perajin dan seni pertunjukan setempat.', etiquette: ['Minta izin sebelum memotret.'],
+    coverImageUrl: 'https://upload.wikimedia.org/wikipedia/commons/thumb/2/28/UbudPalace.jpg/960px-UbudPalace.jpg',
+    coverSourceUrl: 'https://commons.wikimedia.org/wiki/File:UbudPalace.jpg',
+    coverCredit: 'Torbenbrinker / Wikimedia Commons · CC BY-SA 4.0',
+    coverAsset: 'ubud',
+  },
   {
     id: 'kotagede', slug: 'kotagede', isSample: true, name: 'Kotagede', province: 'DI Yogyakarta',
     regency: 'Kota Yogyakarta', category: 'Kriya', summary: 'Warisan kota tua dan kerajinan perak.',
     overview: 'Kotagede pernah menjadi pusat pemerintahan Mataram Islam. Pasar dan lingkungan permukiman lama masih menjadi bagian dari kawasan bersejarah ini.',
     etiquette: ['Hormati aturan kunjungan bengkel.'],
+    coverImageUrl: 'https://upload.wikimedia.org/wikipedia/commons/1/14/Pelataran_Depan_Masjid_Gedhe_Mataram_Kotagede.jpg',
+    coverSourceUrl: 'https://commons.wikimedia.org/wiki/File:Pelataran_Depan_Masjid_Gedhe_Mataram_Kotagede.jpg',
+    coverCredit: 'Dyahartiyana / Wikimedia Commons · CC BY-SA 4.0',
+    coverAsset: 'kotagede',
     narrative: {
       title: 'Kerajinan perak Kotagede',
       body: 'Kotagede berkembang sebagai kawasan perdagangan dan kerajinan pada masa Mataram Islam. Tradisi mengolah perak kemudian menjadi salah satu keterampilan yang paling dikenal dari kawasan ini.',
