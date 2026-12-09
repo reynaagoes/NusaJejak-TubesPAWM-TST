@@ -92,7 +92,7 @@ const outcome = (source, result, hasItems) => {
   return { ...source, status: hasItems(result.value) ? 'available' : 'empty', data: result.value };
 };
 
-export function createJourneyServer({
+export function createJourneyHandler({
   cultureUrl = 'https://nusajejak.stei.site',
   senandikaUrl = 'https://senandika-sunyi.stei.site',
   nexUrl = 'https://nex.stei.site',
@@ -107,7 +107,7 @@ export function createJourneyServer({
   const nexOrigin = validatedOrigin(nexUrl, 'NEX_API_URL');
   const read = createReader(fetcher, new Set([origin, senandikaOrigin, nexOrigin]));
 
-  return createServer(async (req, res) => {
+  return async (req, res) => {
     const requestId = randomUUID();
     res.setHeader('X-Request-ID', requestId);
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -155,5 +155,9 @@ export function createJourneyServer({
         nex: outcome(sources.nex, learning, result => result.prompts.length > 0),
       },
     });
-  });
+  };
+}
+
+export function createJourneyServer(options = {}) {
+  return createServer(createJourneyHandler(options));
 }
