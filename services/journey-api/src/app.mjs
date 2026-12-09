@@ -123,7 +123,13 @@ export function createJourneyHandler({
       res.setHeader('Allow', 'GET');
       return send(405, { error: 'Gunakan GET.', code: 'METHOD_NOT_ALLOWED' });
     }
-    const pathname = (req.url ?? '/').split('?')[0];
+    let pathname = '/';
+    try {
+      const rawUrl = req.url ?? '/';
+      pathname = /^https?:\/\//i.test(rawUrl) ? new URL(rawUrl).pathname : rawUrl.split('?')[0];
+    } catch {
+      return send(404, { error: 'Jejak tidak ditemukan.', code: 'ROUTE_NOT_FOUND' });
+    }
     if (pathname === '/health' || pathname === '/api/health') return send(200, { status: 'ok' });
     const id = pathname.match(/^\/api\/journeys\/([^/]+)$/)?.[1];
     if (!id || !validId.test(id)) return send(404, { error: 'Jejak tidak ditemukan.', code: 'ROUTE_NOT_FOUND' });
