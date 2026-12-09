@@ -1,0 +1,9 @@
+{
+  "build": {
+    "preview": {
+      "distribution": "internal",
+      "env": { "EXPO_PUBLIC_CULTURE_API_URL": "https://nusajejak.stei.site" },
+      "android": { "buildType": "apk" }
+    }
+  }
+}

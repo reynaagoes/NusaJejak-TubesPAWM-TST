@@ -29,3 +29,6 @@ web-build/
 .cache/
 .metro-cache/
 *.tsbuildinfo
+
+# Local project documentation
+/docs/

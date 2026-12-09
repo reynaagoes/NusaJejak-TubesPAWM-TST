@@ -1,0 +1,68 @@
+import { afterEach, describe, expect, jest, test } from '@jest/globals';
+import { cultureBase } from '../src/cultureBase.mjs';
+import { request } from '../src/request.mjs';
+
+const origin = 'https://nusajejak.stei.site';
+const originalFetch = globalThis.fetch;
+afterEach(() => {
+  globalThis.fetch = originalFetch;
+  jest.useRealTimers();
+});
+
+describe('Culture API configuration', () => {
+  test.each(['', origin, origin + '/', ' ' + origin + '/api/ ', origin + '/api/api'])(
+    'uses one /api prefix for %s',
+    async (configured) => {
+      globalThis.fetch = jest.fn(async () => Response.json({ items: [] }));
+      await expect(request(cultureBase(configured), '/events')).resolves.toEqual({ items: [] });
+      expect(globalThis.fetch).toHaveBeenCalledWith(origin + '/api/events', expect.any(Object));
+    },
+  );
+
+  test('preserves an explicit development endpoint', () => {
+    expect(cultureBase('http://10.0.2.2:3000/api/')).toBe('http://10.0.2.2:3000/api');
+  });
+
+  test.each(['file:///api', origin + '?q=1', origin + '#api', 'bad URL'])(
+    'rejects invalid configuration %s', value => expect(() => cultureBase(value)).toThrow(),
+  );
+
+  test('surfaces server errors', async () => {
+    globalThis.fetch = jest.fn(async () => Response.json({ error: 'Kuota penuh' }, { status: 409 }));
+    await expect(request(cultureBase(), '/events/demo/register')).rejects.toThrow('Kuota penuh');
+  });
+});
+
+describe('Culture request cancellation', () => {
+  function waitForAbort(_url, { signal }) {
+    return new Promise((_, reject) => {
+      if (signal.aborted) reject(new Error('Aborted'));
+      else signal.addEventListener('abort', () => reject(new Error('Aborted')), { once: true });
+    });
+  }
+
+  test('times out when fetch stalls', async () => {
+    jest.useFakeTimers();
+    globalThis.fetch = waitForAbort;
+    const assertion = expect(request(cultureBase(), '/destinations')).rejects.toThrow('Waktu permintaan habis');
+    await jest.advanceTimersByTimeAsync(10000);
+    await assertion;
+    expect(jest.getTimerCount()).toBe(0);
+  });
+
+  test('cancels when the caller aborts', async () => {
+    globalThis.fetch = waitForAbort;
+    const controller = new AbortController();
+    const assertion = expect(request(cultureBase(), '/events', { signal: controller.signal })).rejects.toThrow('dibatalkan');
+    controller.abort();
+    await assertion;
+  });
+
+  test('times out during body parsing', async () => {
+    jest.useFakeTimers();
+    globalThis.fetch = async (url, options) => ({ ok: true, json: () => waitForAbort(url, options) });
+    const assertion = expect(request(cultureBase(), '/events')).rejects.toThrow('Waktu permintaan habis');
+    await jest.advanceTimersByTimeAsync(10000);
+    await assertion;
+  });
+});

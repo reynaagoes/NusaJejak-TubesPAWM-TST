@@ -1,18 +1,42 @@
-import { Platform } from 'react-native';
+import { cultureBase } from './cultureBase.mjs';
 import { request } from './request.mjs';
 
-const localHost = Platform.OS === 'android' ? '10.0.2.2' : 'localhost';
-const base = process.env.EXPO_PUBLIC_CULTURE_API_URL?.trim() || `http://${localHost}:3000/api`;
+export function cultureApiBase() {
+  let base;
+  try {
+    base = cultureBase(process.env.EXPO_PUBLIC_CULTURE_API_URL);
+  } catch {
+    throw new Error('URL API tidak valid.');
+  }
+  return base;
+}
+
+async function culture(path, options) {
+  return request(cultureApiBase(), path, options);
+}
+
+const authorization = (token) => ({ Authorization: 'Bearer ' + token });
 
 export const ApiService = {
-  login: (email, password) => request(base, '/auth/login', {
+  login: (email, password) => culture('/auth/login', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }),
   }),
-  destinations: () => request(base, '/destinations'),
-  destination: (id) => request(base, '/destinations/' + encodeURIComponent(id)),
-  events: () => request(base, '/events?upcoming=true'),
-  register: (id, token, input) => request(base, '/events/' + encodeURIComponent(id) + '/register', {
-    method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+  signUp: (input) => culture('/auth/register', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input),
+  }),
+  session: (token, signal) => culture('/auth/session', { headers: authorization(token), signal }),
+  logout: (token) => culture('/auth/session', { method: 'DELETE', headers: authorization(token) }),
+  destinations: (signal) => culture('/destinations', { signal }),
+  destination: (id, signal) => culture('/destinations/' + encodeURIComponent(id), { signal }),
+  journey: (id, signal) => {
+    const base = process.env.EXPO_PUBLIC_JOURNEY_API_URL?.trim();
+    if (!base) throw new Error('Layanan perencana belum dikonfigurasi.');
+    return request(base, '/api/journeys/' + encodeURIComponent(id), { signal });
+  },
+  events: (signal) => culture('/events?upcoming=true', { signal }),
+  event: (id, signal) => culture('/events/' + encodeURIComponent(id), { signal }),
+  register: (id, token, input) => culture('/events/' + encodeURIComponent(id) + '/register', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', ...authorization(token) },
     body: JSON.stringify(input),
   }),
 };

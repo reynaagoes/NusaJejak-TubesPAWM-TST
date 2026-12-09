@@ -3,8 +3,26 @@
     "name": "NusaJejak",
     "slug": "nusajejak-tugas2",
     "scheme": "nusajejak",
-    "plugins": ["expo-router"],
+    "icon": "./assets/icon.png",
+    "plugins": [
+      "expo-router",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/brand-mark.png",
+          "imageWidth": 112,
+          "backgroundColor": "#F7F4EC"
+        }
+      ],
+      "expo-secure-store"
+    ],
     "userInterfaceStyle": "light",
-    "web": { "output": "single" }
+    "android": {
+      "package": "id.nusajejak.tugas2"
+    },
+    "web": {
+      "output": "single",
+      "favicon": "./assets/brand-mark.png"
+    }
   }
 }

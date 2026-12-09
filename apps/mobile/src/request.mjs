@@ -1,3 +1,11 @@
+export class ApiError extends Error {
+  /** @param {string} message @param {number} status */
+  constructor(message, status) {
+    super(message);
+    this.status = status;
+  }
+}
+
 /** @param {string} baseUrl @param {string} path @param {RequestInit} options */
 export async function request(baseUrl, path, options = {}) {
   let url;
@@ -13,19 +21,27 @@ export async function request(baseUrl, path, options = {}) {
     throw new Error('Path API tidak valid.');
   }
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 10000);
+  const cancel = () => controller.abort();
+  if (options.signal?.aborted) cancel();
+  options.signal?.addEventListener('abort', cancel);
+  const timer = setTimeout(cancel, 10000);
   try {
     const response = await fetch(url.href.replace(/\/+$/, '') + path, { ...options, signal: controller.signal })
       .catch(() => {
-        throw new Error(controller.signal.aborted
-          ? 'Waktu permintaan habis. Coba lagi.'
-          : 'API tidak dapat dijangkau. Periksa koneksi dan alamat server.');
+        if (controller.signal.aborted) throw interruption();
+        throw new Error('API tidak dapat dijangkau. Periksa koneksi dan alamat server.');
       });
     const body = await response.json().catch(() => null);
-    if (!response.ok) throw new Error(typeof body?.error === 'string' ? body.error : `HTTP ${response.status}`);
+    if (controller.signal.aborted) throw interruption();
+    if (!response.ok) throw new ApiError(typeof body?.error === 'string' ? body.error : `HTTP ${response.status}`, response.status);
     if (body === null) throw new Error('Respons API tidak valid.');
     return body;
   } finally {
     clearTimeout(timer);
+    options.signal?.removeEventListener('abort', cancel);
+  }
+
+  function interruption() {
+    return new Error(options.signal?.aborted ? 'Permintaan dibatalkan.' : 'Waktu permintaan habis. Coba lagi.');
   }
 }

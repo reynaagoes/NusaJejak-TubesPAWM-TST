@@ -1,13 +1,16 @@
-# NusaJejak Tugas 2
+# NusaJejak | Culture Exchange dan Rangkai Jejak
 
 NusaJejak membantu pengguna menjelajahi destinasi budaya Indonesia, menemukan kegiatan terkait, dan mendaftar sebagai peserta. Repositori ini memuat dua aplikasi untuk tugas **Teknologi Sistem Terintegrasi (TST)** dan **Pengembangan Aplikasi Web & Mobile (PAWM)**.
 
 | Bagian | Implementasi |
 | --- | --- |
-| **TST · Culture Exchange API** | REST API untuk katalog destinasi, kegiatan budaya, login demo, dan pendaftaran peserta. SQLite menyimpan pendaftaran dan transaksi melindungi kuota serta mencegah pendaftaran ganda. |
-| **PAWM · Expo Mobile** | Aplikasi dengan lima layar: Beranda, Jelajah, Kegiatan, Detail Destinasi, dan Login. Expo Router menyediakan navigasi Stack dan Tabs. Aplikasi memanggil Culture API melalui `ApiService.js`. |
+| **TST · Culture Exchange API** | REST API untuk katalog destinasi, kegiatan budaya, dan pendaftaran peserta. Candidate lokal juga mendukung pembuatan akun dan pemulihan sesi melalui SQLite. |
+| **PAWM · Expo Mobile** | Beranda, Jelajahi, Kegiatan, dan Profil menggunakan Expo Router Tabs. Detail, pendaftaran, Rangkai Jejak dan autentikasi menggunakan Stack. Aplikasi memanggil kedua layanan melalui `ApiService.js`. |
+| **TST · Journey API** | Menggabungkan konteks destinasi dengan kegiatan satu kota dari LocalLoop dan zona parkir simulasi dari ParkirIn. Dijalankan di luar STB. |
 
-Katalog berisi data contoh. Gunakan data peserta sintetis saat mencoba alur pendaftaran. Bagian yang terverifikasi mencakup API lokal dan alur lengkap di Expo Web. Runtime Android, deployment STB, akses Cloudflare, dan integrasi nyata dengan kedua API mitra masih **BLOCKED**.
+Tim TST × PAWM ITB 2026. Identitas lengkap kedua anggota dan URL video menunggu data penyerahan tim. Lihat [arsitektur dan DDD](documentation/ARCHITECTURE.md), [kontrak mitra](documentation/PARTNERS.md), [operasi dan rilis](documentation/DEPLOYMENT.md), serta [storyboard demo](documentation/DEMO.md).
+
+Katalog publik berisi data contoh. Gunakan data peserta sintetis dengan API lokal saat menguji pendaftaran.
 
 ## Tech stack
 
@@ -33,18 +36,10 @@ NusaJejak-Tugas2/
 │       ├── src/                 # Express, validasi, katalog, dan SQLite
 │       ├── test/                # Tes unit dan HTTP
 │       └── Dockerfile
-├── deploy/
-│   └── stb/
-│       ├── docker-compose.yml
-│       └── cloudflared.example.yml
-└── docs/
-    ├── ARCHITECTURE.md
-    ├── API_CONTRACT.md
-    ├── EXTERNAL_API_CONTRACTS.md
-    ├── DEVELOPMENT_STATUS.md
-    ├── TUGAS2_REQUIREMENTS.md
-    ├── REUSE_AUDIT.md
-    └── README.pdf               # Draft dokumen pengumpulan TST
+└── deploy/
+    └── stb/
+        ├── docker-compose.yml
+        └── cloudflared.example.yml
 ```
 
 ## Instalasi dan setup
@@ -53,6 +48,7 @@ Gunakan **Node.js 24.13 atau lebih baru** dengan npm. Dari root repositori jalan
 
 ```powershell
 npm.cmd ci --prefix services/culture-api
+npm.cmd ci --prefix services/journey-api
 npm.cmd ci --prefix apps/mobile
 ```
 
@@ -83,6 +79,8 @@ Invoke-RestMethod 'http://127.0.0.1:39020/api/events'
 
 ### Menjalankan Expo Mobile
 
+Secara default aplikasi menggunakan `https://nusajejak.stei.site`. Untuk melihat katalog publik di Expo Web, jalankan `npm.cmd run web` dari `apps/mobile` dan buka `http://localhost:8081`. Gunakan override lokal di bawah untuk menguji pembuatan akun dan sesi persisten sebelum image candidate dirilis.
+
 **Expo Web.** Dari root repositori, jalankan di terminal kedua:
 
 ```powershell
@@ -91,7 +89,7 @@ $env:EXPO_PUBLIC_CULTURE_API_URL = 'http://127.0.0.1:39020/api'
 npm.cmd run web -- --port 8096
 ```
 
-Buka [Expo Web di localhost:8096](http://localhost:8096). Pilih **Jelajah → Ubud**, lalu **Kegiatan → Daftar** dan masuk memakai akun demo dari langkah API. Kirim data sintetis dan periksa konfirmasi serta perubahan kuota.
+Buka [Expo Web di localhost:8096](http://localhost:8096). Buka **Profil → Daftar**, buat akun sintetis, lalu masuk. Muat ulang untuk memeriksa pemulihan sesi. Untuk menguji akun demo, gunakan kredensial lokal dari langkah API. Pilih **Kegiatan → Lokakarya Tari Bali → Daftar kegiatan** dan kirim data sintetis untuk memeriksa perubahan kuota.
 
 **HP Android melalui Expo Go.**
 
@@ -120,20 +118,24 @@ Lihat [panduan login Expo Go untuk iOS](https://docs.expo.dev/troubleshooting/ex
 
 ## Endpoint Culture API
 
+Dokumentasi Swagger di [hostname registri](https://nusajejak.stei.site/api/docs/) dan pada `http://127.0.0.1:39020/api/docs/` untuk kandidat lokal. Spesifikasi JSON tersedia di `/api/openapi.json`. Probe publik 3 Desember 2026 menghasilkan HTTP 530 Cloudflare untuk API dan docs.
+
 Base URL pada contoh lokal adalah `http://127.0.0.1:39020`.
 
 | Method | Endpoint | Akses dan hasil |
 | --- | --- | --- |
-| GET | `/health` | Publik. Status proses |
-| GET | `/ready` | Publik. Kesiapan penyimpanan |
+| GET | `/health`, `/api/health` | Publik. Status proses |
+| GET | `/ready`, `/api/ready` | Publik. Kesiapan penyimpanan |
 | GET | `/api/events` | Publik. Daftar kegiatan terbit. Filter opsional `destinationId` dan `upcoming` |
 | GET | `/api/events/:id` | Publik. Detail kegiatan, destinasi, kuota, dan ketersediaan pendaftaran |
 | GET | `/api/destinations` | Publik. Daftar destinasi |
 | GET | `/api/destinations/:id` | Publik. Detail berdasarkan ID atau slug, dengan kegiatan terkait |
-| POST | `/api/auth/login` | Menerima email dan kata sandi demo. Mengembalikan token sesi |
+| POST | `/api/auth/register` | Membuat akun dan mengembalikan profil publik pada candidate lokal |
+| POST | `/api/auth/login` | Mengembalikan token sesi untuk akun atau demo |
+| GET, DELETE | `/api/auth/session` | Memulihkan profil atau mencabut sesi pada candidate lokal |
 | POST | `/api/events/:id/register` | Memerlukan Bearer token. Mengembalikan konfirmasi pendaftaran |
 
-Request POST memakai `Content-Type: application/json`. Token demo berlaku satu jam. Respons error memuat `error` dan `code`, dengan `fields` pada error validasi pendaftaran. Lihat contoh login, payload pendaftaran, dan daftar kode status di [Kontrak Culture API](docs/API_CONTRACT.md).
+Request POST memakai `Content-Type: application/json`. Token berlaku satu jam. Respons error memuat `error` dan `code`, dengan `fields` pada error validasi pendaftaran. Untuk pendaftaran kegiatan, kirim Bearer token dan JSON berisi `fullName`, `email`, `phone`, `participants` (1–10), dan `agree` bernilai `true`. `note` opsional.
 
 ## Variabel lingkungan
 
@@ -147,9 +149,9 @@ Atur konfigurasi API melalui environment shell atau `services/culture-api/.env`,
 | `NODE_ENV` | API | Image menetapkan `production`, yang mewajibkan database berbasis file |
 | `DEMO_EMAIL`, `DEMO_PASSWORD` | API dan Compose | Kosong secara default. Isi keduanya untuk mengaktifkan login demo |
 | `WEB_ORIGIN` | API dan Compose | `http://localhost:8081`. Set ke `http://localhost:8096` untuk panduan Web ini |
-| `EXPO_PUBLIC_CULTURE_API_URL` | Expo | Base URL Culture API dengan akhiran `/api`. Contoh Web `http://127.0.0.1:39020/api` |
-| `EXPO_PUBLIC_GROUP_1_API_URL` | Expo | Kosong sampai URL Kelompok 1 dikonfirmasi |
-| `EXPO_PUBLIC_GROUP_2_API_URL` | Expo | Kosong sampai URL Kelompok 2 dikonfirmasi |
+| `EXPO_PUBLIC_CULTURE_API_URL` | Expo | Override opsional. Default `https://nusajejak.stei.site`. Origin atau URL lama dengan akhiran `/api` diterima. Contoh lokal `http://127.0.0.1:39020` |
+| `EXPO_PUBLIC_JOURNEY_API_URL` | Expo | Opsional untuk katalog dasar. Isi `http://127.0.0.1:39021` untuk demo Web. Rilis memakai origin HTTPS Journey API |
+| `CULTURE_API_URL` | Journey API | Origin Culture API. Default `https://nusajejak.stei.site`. Pakai loopback pada demo |
 | `CULTURE_API_HOST_PORT` | Compose | `3000`, dipublikasikan pada loopback host |
 | `CULTURE_API_CPUS` | Compose | `0.50` |
 | `CULTURE_API_MEMORY` | Compose | `128m` |
@@ -158,7 +160,7 @@ Atur konfigurasi API melalui environment shell atau `services/culture-api/.env`,
 
 Konfigurasi Compose menyediakan volume `culture-data`, batas CPU dan memori, kebijakan restart `unless-stopped`, serta health check `/ready`. Port API hanya diikat ke loopback host. Basis data berada di volume container.
 
-Prosedur berikut disiapkan untuk host STB. Pemeriksaan YAML dan manifest image berhasil, termasuk ketersediaan `linux/arm64/v8`. Build dan runtime container pada perangkat masih **BLOCKED**. Batas 0.50 CPU dan 128 MiB merupakan nilai awal. Ukur penggunaan dengan docker stats dan periksa restart/OOM pada STB sebelum menetapkan batas akhir.
+Prosedur berikut untuk instalasi baru. Rollout pada STB aktif membutuhkan persetujuan dan backup SQLite yang konsisten. Pemeriksaan YAML dan manifest image berhasil, termasuk ketersediaan `linux/arm64/v8`. Build dan runtime image candidate pada perangkat masih **BLOCKED**. Batas 0.50 CPU dan 128 MiB merupakan nilai awal. Ukur penggunaan dengan docker stats dan periksa restart/OOM pada STB sebelum menetapkan batas akhir.
 
 1. Periksa arsitektur STB dengan `uname -m` dan cocokkan dengan hasil `docker buildx imagetools inspect node:24-bookworm-slim`.
 2. Dari root repositori di host dengan Docker dan Compose v2, siapkan `.env` dari template dan isi kredensial demo privat. Jalankan:
@@ -170,7 +172,7 @@ docker compose --env-file .env -f deploy/stb/docker-compose.yml ps
 curl --fail http://127.0.0.1:3000/ready
 ```
 
-3. Setelah akses STB dan domain mata kuliah tersedia, sesuaikan [template Cloudflare Tunnel](deploy/stb/cloudflared.example.yml). Arahkan origin ke port loopback yang dipakai Compose, lalu verifikasi `/health`, `/ready`, dan `/api/events` melalui HTTPS. Status tunnel dan domain masih **BLOCKED**. Prosedur DNS dan tunnel ada di [Arsitektur](docs/ARCHITECTURE.md#docker-dan-cloudflare-tunnel).
+3. Untuk instalasi baru, gunakan [template Cloudflare Tunnel](deploy/stb/cloudflared.example.yml) dan arahkan origin ke port loopback yang dipakai Compose. Untuk deployment aktif, ikuti [preflight dan rollback](documentation/DEPLOYMENT.md). Cloudflare mengembalikan HTTP 530 dengan kode 1033 pada pemeriksaan terbaru.
 
 ## Pengujian
 
@@ -178,6 +180,7 @@ Jalankan dari root repositori setelah instalasi:
 
 ```powershell
 npm.cmd test --prefix services/culture-api
+npm.cmd test --prefix services/journey-api
 npm.cmd run typecheck --prefix services/culture-api
 npm.cmd run lint --prefix services/culture-api
 npm.cmd run typecheck --prefix apps/mobile
@@ -185,7 +188,7 @@ npm.cmd run lint --prefix apps/mobile
 npm.cmd test --prefix apps/mobile
 ```
 
-Verifikasi Milestone 3 kembali mencatat **12 tes unit dan HTTP lulus**. Pemeriksaan juga mencakup SQLite persisten, penolakan database in-memory pada mode produksi, lima layar Expo Web, validasi login, kondisi loading dan kosong, kegagalan jaringan dan pemulihan, serta pendaftaran yang memperbarui sisa kuota dari 12 menjadi 10. Satu tes tambahan memverifikasi kedua adapter mitra dengan fixture HTTP lokal. Rincian tersedia di [Hasil verifikasi](docs/DEVELOPMENT_STATUS.md).
+Suite mencakup validasi katalog, kuota, duplikasi, persistensi SQLite, pembuatan akun, kedaluwarsa sesi, dan pencabutan token. Tes mobile memeriksa komposisi URL, HTTP error, timeout, dan adapter mitra dengan fixture lokal.
 
 ## Status milestone dan fitur
 
@@ -195,20 +198,13 @@ Verifikasi Milestone 3 kembali mencatat **12 tes unit dan HTTP lulus**. Pemeriks
 | Milestone 1 · Culture API dan fondasi lima layar Expo | **PASS** lokal |
 | Milestone 2 · Hardening API, persistensi, dan validasi Expo Web | **PASS** lokal |
 | Milestone 2 · Persiapan Android | **PASS** ekspor bundel. Runtime HP atau emulator **BLOCKED** |
-| Milestone 2 · Docker dan Cloudflare | **PASS** pemeriksaan statis. Build dan runtime Docker, STB, tunnel, serta domain publik **BLOCKED** |
+| Deployment publik | **FAIL** HTTP 530 pada 3 Desember 2026. Image kandidat masih menunggu preflight dan persetujuan rollout |
 | Milestone 3 · Regresi lokal, kompatibilitas SDK, dan fixture adapter | **PASS** |
-| Milestone 3 · Sinkronisasi GitHub | **BLOCKED** sampai URL HTTPS repositori tujuan diterima |
-| Integrasi nyata dengan API Kelompok 1 dan 2 | **BLOCKED** sampai kontrak dan endpoint diterima |
+| Sinkronisasi GitHub | Remote terverifikasi. Perubahan candidate masih lokal |
+| Integrasi nyata dengan LocalLoop dan ParkirIn | **PASS** HTTP gabungan lokal memakai dua endpoint mitra live. Hosting Journey API publik tertunda |
 
-Lihat [checklist deliverable TST dan PAWM](docs/TUGAS2_REQUIREMENTS.md) dan [audit reuse](docs/REUSE_AUDIT.md). [README.pdf](docs/README.pdf) tersedia sebagai draft dokumen pengumpulan TST.
+Untuk build Android bertanda tangan, hubungkan proyek ke akun tim EAS dan jalankan `npx eas-cli build --platform android --profile preview` dari `apps/mobile` setelah kredensial signing tersedia. Profil ini menghasilkan APK dan menggunakan origin produksi. Hasil ekspor bundel Android belum bisa diinstal sebagai APK.
 
 ## Integrasi API kelompok lain
 
-Culture API sudah terintegrasi dengan katalog, login, dan pendaftaran pada Expo Web. Dua adapter mitra disiapkan secara independen di [`partnerApis.ts`](apps/mobile/src/partnerApis.ts).
-
-| Mitra | Adapter | Konfigurasi |
-| --- | --- | --- |
-| Kelompok 1 | `groupOneApi` | `EXPO_PUBLIC_GROUP_1_API_URL` |
-| Kelompok 2 | `groupTwoApi` | `EXPO_PUBLIC_GROUP_2_API_URL` |
-
-Kedua integrasi berstatus **BLOCKED**. Masing-masing kelompok perlu mengirim base URL, endpoint dan method, kebutuhan autentikasi serta CORS, skema respons, dan contoh data uji. Setelah kontrak diterima, isi URL masing-masing dan gunakan path serta decoder dari kontrak. Uji respons sukses, kosong, dan error pada Web serta perangkat. Adapter saat ini menyediakan pembacaan JSON melalui GET. [Template kontrak kedua kelompok](docs/EXTERNAL_API_CONTRACTS.md)
+Dari `services/journey-api` atur `CULTURE_API_URL=http://127.0.0.1:39020` dan `WEB_ORIGIN=http://localhost:8096` di PowerShell, lalu jalankan `npm.cmd start`. Pada terminal Expo atur `EXPO_PUBLIC_JOURNEY_API_URL=http://127.0.0.1:39021` sebelum menjalankan Metro. Buka **Beranda → Rencanakan kunjungan → Museum Konperensi Asia Afrika**. Untuk menjalankan tiga proses dari awal, ikuti [README Tugas 3](README.txt). Template [Compose Journey](deploy/journey/docker-compose.yml) untuk VM atau host selain STB.
