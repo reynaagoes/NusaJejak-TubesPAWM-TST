@@ -93,18 +93,19 @@ const outcome = (source, result, hasItems) => {
 };
 
 export function createJourneyHandler({
-  cultureUrl = 'https://nusajejak.stei.site',
-  senandikaUrl = 'https://senandika-sunyi.stei.site',
-  nexUrl = 'https://nex.stei.site',
+  cultureUrl,
+  senandikaUrl,
+  nexUrl,
   senandikaApiKey = '',
   nexApiKey = '',
-  webOrigin = 'http://localhost:8081',
+  webOrigin,
   fetcher = fetch,
   logger = console,
 } = {}) {
-  const origin = validatedOrigin(cultureUrl, 'CULTURE_API_URL');
-  const senandikaOrigin = validatedOrigin(senandikaUrl, 'SENANDIKA_API_URL');
-  const nexOrigin = validatedOrigin(nexUrl, 'NEX_API_URL');
+  const origin = validatedOrigin(cultureUrl?.trim() || 'https://nusajejak.stei.site', 'CULTURE_API_URL');
+  const senandikaOrigin = validatedOrigin(senandikaUrl?.trim() || 'https://senandika-sunyi.stei.site', 'SENANDIKA_API_URL');
+  const nexOrigin = validatedOrigin(nexUrl?.trim() || 'https://nex.stei.site', 'NEX_API_URL');
+  const allowedWebOrigin = webOrigin?.trim() || 'http://localhost:8081';
   const read = createReader(fetcher, new Set([origin, senandikaOrigin, nexOrigin]));
 
   return async (req, res) => {
@@ -113,7 +114,7 @@ export function createJourneyHandler({
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Vary', 'Origin');
     res.setHeader('Cache-Control', 'no-store');
-    if (req.headers.origin === webOrigin) res.setHeader('Access-Control-Allow-Origin', webOrigin);
+    if (req.headers.origin === allowedWebOrigin) res.setHeader('Access-Control-Allow-Origin', allowedWebOrigin);
     const send = (status, data) => {
       res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
       res.end(JSON.stringify(data));
@@ -122,8 +123,9 @@ export function createJourneyHandler({
       res.setHeader('Allow', 'GET');
       return send(405, { error: 'Gunakan GET.', code: 'METHOD_NOT_ALLOWED' });
     }
-    if (req.url === '/health') return send(200, { status: 'ok' });
-    const id = req.url?.match(/^\/api\/journeys\/([^/?]+)$/)?.[1];
+    const pathname = (req.url ?? '/').split('?')[0];
+    if (pathname === '/health' || pathname === '/api/health') return send(200, { status: 'ok' });
+    const id = pathname.match(/^\/api\/journeys\/([^/]+)$/)?.[1];
     if (!id || !validId.test(id)) return send(404, { error: 'Jejak tidak ditemukan.', code: 'ROUTE_NOT_FOUND' });
     let destination;
     try {
