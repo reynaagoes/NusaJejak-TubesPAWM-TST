@@ -1,24 +1,32 @@
-export type CommunityEvent = {
-  id: number;
+export type CuratedSpot = {
+  slug: string;
   title: string;
-  category: string | null;
-  location: string;
-  startsAt: string;
-  endsAt: string;
-  phase: 'upcoming' | 'ongoing' | 'past';
+  category: string;
+  latitude: number;
+  longitude: number;
+  distanceKm: number | null;
+  review: string;
+  cost: string;
+  access: string;
+  etiquette: string;
+  checkedOn: string;
+  ratingAverage: number | null;
+  ratingCount: number;
   isSample: boolean;
 };
 
-export type ParkingZone = {
-  id: string;
-  name: string;
-  latitude: number;
-  longitude: number;
-  distanceKm: number;
-  freeSlots: number;
-  totalSlots: number;
-  tariffPerHour: number;
-  updatedAt: string;
+export type SkillCode = 'READING' | 'WRITING' | 'COUNTING' | 'INSTRUCTIONS' | 'ENGAGEMENT' | 'ROUTINE';
+
+export type LearningPrompt = {
+  code: SkillCode;
+  label: string;
+  maxLevel: number;
+  activity: string;
+};
+
+export type NexLearningGuide = {
+  focus: string;
+  prompts: LearningPrompt[];
 };
 
 export type Source<T> = {
@@ -31,8 +39,8 @@ export type Source<T> = {
 export type Journey = {
   destinationId: string;
   partners: {
-    localLoop: Source<{ active: CommunityEvent[]; archive: CommunityEvent[] }>;
-    parkirIn: Source<ParkingZone[]>;
+    senandikaSunyi: Source<CuratedSpot[]>;
+    nex: Source<NexLearningGuide>;
   };
 };
 

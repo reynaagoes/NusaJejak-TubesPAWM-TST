@@ -17,7 +17,8 @@ test('rejects invalid catalog identities, relationships, dates, capacity and coo
   assert.throws(() => createCatalog(destinations, [{ ...event, destinationId: 'missing' }]), /Unknown destination/);
   assert.throws(() => createCatalog(destinations, [{ ...event, endAt: event.startAt }]), /event dates/);
   assert.throws(() => createCatalog(destinations, [{ ...event, capacity: 1.5 }]), /event capacity/);
-  assert.throws(() => createCatalog([{ ...destinations[0], latitude: -8 }], []), /Invalid coordinates/);
+  assert.throws(() => createCatalog([{ ...destinations[0], latitude: -8, longitude: undefined }], []), /Invalid coordinates/);
+  assert.throws(() => createCatalog([{ ...destinations[0], latitude: -95 }], []), /Invalid coordinates/);
 });
 
 test('shows published ongoing events until their end, with registration closed at their start', () => {

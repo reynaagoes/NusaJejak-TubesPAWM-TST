@@ -13,6 +13,7 @@ export const destinations: Destination[] = [
     id: 'ubud', slug: 'ubud', isSample: true, name: 'Ubud', province: 'Bali', regency: 'Gianyar',
     category: 'Seni', summary: 'Seni pertunjukan dan kriya di Bali.',
     overview: 'Jelajahi karya perajin dan seni pertunjukan setempat.', etiquette: ['Minta izin sebelum memotret.'],
+    latitude: -8.5069, longitude: 115.2625,
     coverImageUrl: 'https://upload.wikimedia.org/wikipedia/commons/thumb/2/28/UbudPalace.jpg/960px-UbudPalace.jpg',
     coverSourceUrl: 'https://commons.wikimedia.org/wiki/File:UbudPalace.jpg',
     coverCredit: 'Torbenbrinker / Wikimedia Commons · CC BY-SA 4.0',

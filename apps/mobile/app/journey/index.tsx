@@ -12,13 +12,13 @@ export default function JourneyPicker() {
   const term = useDeferredValue(query.trim().toLocaleLowerCase('id-ID'));
   const items = (data?.items ?? []).filter(item =>
     [item.name, destinationLocation(item), item.category].join(' ').toLocaleLowerCase('id-ID').includes(term));
-  const suggested = items.find(item => item.id === 'museum-kaa');
+  const suggested = items.find(item => item.id === 'ubud');
   const sorted = suggested ? [suggested, ...items.filter(item => item.id !== suggested.id)] : items;
 
   return <ResourceList items={sorted}
     header={<View style={{ gap: 10 }}>
-      <ScreenIntro title="Pilih titik awal" description="Susun kunjungan dari satu destinasi budaya. Lihat kegiatan se-kota dan pilihan parkir di sekitar destinasi, jika tersedia." />
-      <Field label="Cari titik awal" placeholder="Nama destinasi atau kota" value={query} onChangeText={setQuery} returnKeyType="search" />
+      <ScreenIntro title="Pilih titik awal" description="Susun kunjungan dari satu destinasi budaya. Lihat persinggahan tenang kurasi Senandika Sunyi di Bali dan panduan belajar keluarga dari NEX LangkahBelajar, jika tersedia." />
+      <Field label="Cari titik awal" placeholder="Nama destinasi, provinsi, atau kategori" value={query} onChangeText={setQuery} returnKeyType="search" />
       {!data || error ? <Loading error={error} retry={retry} /> : null}
     </View>}
     renderItem={({ item }) => <Card title={item.name} meta={destinationLocation(item)}>

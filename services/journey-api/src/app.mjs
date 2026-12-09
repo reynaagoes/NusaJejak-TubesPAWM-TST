@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
-import { destinationSchema, localLoopEvents, nearbyParking, sources } from './partners.mjs';
+import { destinationSchema, nexLearningGuide, senandikaSpots, sources } from './partners.mjs';
 
 const bodyLimit = 512 * 1024;
 const validId = /^[a-z0-9][a-z0-9-]{0,95}$/;
@@ -15,10 +15,11 @@ class UpstreamError extends Error {
 function createReader(fetcher, allowedOrigins) {
   const cache = new Map();
   const pending = new Map();
-  // Cache successful source payloads independently. Availability expires sooner than event discovery.
-  return async function read(url, ttl, schema) {
+  // Cache successful source payloads independently per URL and auth mode.
+  return async function read(url, ttl, schema, headers) {
     if (!allowedOrigins.has(url.origin)) throw new UpstreamError('host');
-    const key = url.href;
+    const hasKey = Boolean(headers?.['X-API-Key']);
+    const key = url.href + (hasKey ? '#key' : '#pub');
     const cached = cache.get(key);
     if (cached?.expiresAt > Date.now()) return cached.payload;
     if (pending.has(key)) return pending.get(key);
@@ -26,7 +27,12 @@ function createReader(fetcher, allowedOrigins) {
 
     async function download() {
       for (let attempt = 0; attempt < 2; attempt += 1) {
-        const response = await fetcher(url, { signal: AbortSignal.timeout(2000), redirect: 'error' });
+        const init = {
+          ...(headers ? { headers } : {}),
+          signal: AbortSignal.timeout(3500),
+          redirect: 'error',
+        };
+        const response = await fetcher(url, init);
         if (attempt === 0 && [502, 503, 504].includes(response.status)) {
           await response.body?.cancel();
           await new Promise(resolve => setTimeout(resolve, 120));
@@ -70,12 +76,12 @@ function createReader(fetcher, allowedOrigins) {
   };
 }
 
-function cultureOrigin(value) {
+function validatedOrigin(value, label) {
   const url = new URL(value);
   const loopback = ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname);
   if ((url.protocol !== 'https:' && !(loopback && url.protocol === 'http:'))
     || url.username || url.password || url.search || url.hash || !['/', '/api', '/api/'].includes(url.pathname)) {
-    throw new Error('CULTURE_API_URL must be an HTTPS origin or local loopback HTTP origin.');
+    throw new Error(`${label} must be an HTTPS origin or local loopback HTTP origin.`);
   }
   return url.origin;
 }
@@ -87,11 +93,20 @@ const outcome = (source, result, hasItems) => {
 };
 
 export function createJourneyServer({
-  cultureUrl = 'https://nusajejak.stei.site', webOrigin = 'http://localhost:8081',
-  fetcher = fetch, clock = Date.now, logger = console,
+  cultureUrl = 'https://nusajejak.stei.site',
+  senandikaUrl = 'https://senandika-sunyi.stei.site',
+  nexUrl = 'https://nex.stei.site',
+  senandikaApiKey = '',
+  nexApiKey = '',
+  webOrigin = 'http://localhost:8081',
+  fetcher = fetch,
+  logger = console,
 } = {}) {
-  const origin = cultureOrigin(cultureUrl);
-  const read = createReader(fetcher, new Set([origin, 'https://localloop.stei.fun', 'https://sebatskuy.stei.site']));
+  const origin = validatedOrigin(cultureUrl, 'CULTURE_API_URL');
+  const senandikaOrigin = validatedOrigin(senandikaUrl, 'SENANDIKA_API_URL');
+  const nexOrigin = validatedOrigin(nexUrl, 'NEX_API_URL');
+  const read = createReader(fetcher, new Set([origin, senandikaOrigin, nexOrigin]));
+
   return createServer(async (req, res) => {
     const requestId = randomUUID();
     res.setHeader('X-Request-ID', requestId);
@@ -118,11 +133,17 @@ export function createJourneyServer({
       logger.warn(JSON.stringify({ requestId, upstream: 'culture', reason: error.kind ?? error.name }));
       return send(502, { error: 'Katalog budaya belum dapat dimuat.', code: 'CULTURE_UNAVAILABLE' });
     }
-    const [events, parking] = await Promise.allSettled([
-      localLoopEvents((url, schema) => read(url, 300_000, schema), destination, clock()),
-      nearbyParking((url, schema) => read(url, 30_000, schema), destination),
+    const [spots, learning] = await Promise.allSettled([
+      senandikaSpots((url, schema, headers) => read(url, 300_000, schema, headers), destination, {
+        origin: senandikaOrigin,
+        apiKey: senandikaApiKey,
+      }),
+      nexLearningGuide((url, schema, headers) => read(url, 600_000, schema, headers), destination, {
+        origin: nexOrigin,
+        apiKey: nexApiKey,
+      }),
     ]);
-    for (const [upstream, result] of [['localLoop', events], ['parkirIn', parking]]) {
+    for (const [upstream, result] of [['senandikaSunyi', spots], ['nex', learning]]) {
       if (result.status === 'rejected') {
         logger.warn(JSON.stringify({ requestId, upstream, reason: result.reason.kind ?? result.reason.name }));
       }
@@ -130,8 +151,8 @@ export function createJourneyServer({
     return send(200, {
       destinationId: destination.id,
       partners: {
-        localLoop: outcome(sources.localLoop, events, result => result.active.length || result.archive.length),
-        parkirIn: outcome(sources.parkirIn, parking, result => result.length > 0),
+        senandikaSunyi: outcome(sources.senandikaSunyi, spots, result => result.length > 0),
+        nex: outcome(sources.nex, learning, result => result.prompts.length > 0),
       },
     });
   });

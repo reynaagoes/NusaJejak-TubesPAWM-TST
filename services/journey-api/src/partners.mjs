@@ -1,86 +1,195 @@
 import { z } from 'zod';
 
 const shortText = z.string().trim().min(1).max(240);
-const timestamp = z.iso.datetime({ offset: true });
+const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const latitude = z.number().min(-90).max(90);
 const longitude = z.number().min(-180).max(180);
 
 export const destinationSchema = z.object({
-  id: shortText, name: shortText, regency: shortText, province: shortText,
-  latitude: latitude.optional(), longitude: longitude.optional(),
+  id: shortText,
+  slug: shortText.optional(),
+  name: shortText,
+  regency: shortText,
+  province: shortText,
+  category: shortText.optional(),
+  summary: z.string().trim().max(1000).optional(),
+  etiquette: z.array(z.string().trim().min(1).max(500)).max(20).optional(),
+  latitude: latitude.optional(),
+  longitude: longitude.optional(),
+  narrative: z.object({
+    title: shortText,
+    body: z.string().trim().min(1).max(4000),
+    sourceLabel: shortText,
+    sourceUrl: z.string().url().max(500),
+  }).optional(),
 });
 
-const localLoopSchema = z.object({
-  items: z.array(z.object({
-    id: z.int().positive(), title: shortText, category: shortText.nullish(),
-    location: shortText.nullish(), description: z.string().max(10000).nullish(),
-    status: shortText, event_format: z.enum(['in_person', 'online']),
-    starts_at: timestamp, ends_at: timestamp,
-  })).max(500),
-});
+const senandikaSchema = z.array(z.object({
+  slug: z.string().trim().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(80),
+  title: z.string().trim().min(1).max(500),
+  category: z.string().trim().min(1).max(60),
+  latitude,
+  longitude,
+  review: z.string().trim().min(1).max(4000),
+  cost: z.string().trim().min(1).max(500),
+  access: z.string().trim().min(1).max(500),
+  etiquette: z.string().trim().min(1).max(500),
+  checked_on: isoDate,
+  published_at: z.string().trim().min(1).max(64),
+  rating_average: z.number().min(1).max(5).nullable(),
+  rating_count: z.int().nonnegative(),
+  like_count: z.int().nonnegative(),
+})).max(200);
 
-const parkirInSchema = z.object({
-  source: z.literal('ParkirIn'), version: z.literal('v1'),
-  data: z.array(z.object({
-    zoneId: shortText, name: shortText, lat: latitude, lng: longitude,
-    totalSlots: z.int().nonnegative(), freeSlots: z.int().nonnegative(),
-    tariffPerHour: z.int().nonnegative(), currency: z.literal('IDR'), updatedAt: timestamp,
-  }).refine(zone => zone.freeSlots <= zone.totalSlots)).max(200),
+const skillCodes = ['READING', 'WRITING', 'COUNTING', 'INSTRUCTIONS', 'ENGAGEMENT', 'ROUTINE'];
+
+const nexSkillsSchema = z.object({
+  skills: z.array(z.object({
+    code: z.enum(skillCodes),
+    maxLevel: z.int().min(1).max(10),
+  })).min(1).max(20),
 });
 
 export const sources = {
-  localLoop: { name: 'LocalLoop', docs: 'https://localloop.stei.fun/api/docs' },
-  parkirIn: { name: 'ParkirIn', docs: 'https://sebatskuy.stei.site/api/docs/' },
+  senandikaSunyi: { name: 'Senandika Sunyi', docs: 'https://senandika-sunyi.stei.site/api/docs' },
+  nex: { name: 'NEX · LangkahBelajar', docs: 'https://nex.stei.site/api/docs' },
 };
 
-const radiusKm = 2;
+const baliRadiusKm = 35;
 const normal = text => text.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
-const demoMarker = /\b(?:test|tes|dummy|simulasi|demo)\b/i;
+const demoMarker = /\b(?:test|tes|dummy|simulasi|demo|contoh)\b/i;
 
-function sameLocality(location, destination) {
-  if (!location) return false;
-  const [regency, province, ...extra] = normal(location).split(',').map(part => part.trim());
-  const exact = normal(destination.regency);
-  const cityAlias = exact.startsWith('kota ') && regency === exact.slice(5);
-  return (regency === exact || cityAlias) && province === normal(destination.province) && extra.length === 0;
+const fallbackCoordinates = new Map([
+  ['ubud', { latitude: -8.5069, longitude: 115.2625 }],
+]);
+
+export function resolveCoordinates(destination) {
+  if (destination.latitude !== undefined && destination.longitude !== undefined) {
+    return { latitude: destination.latitude, longitude: destination.longitude };
+  }
+  return fallbackCoordinates.get(destination.id)
+    ?? (destination.slug ? fallbackCoordinates.get(destination.slug) : undefined)
+    ?? null;
 }
 
-export async function localLoopEvents(read, destination, now) {
-  const url = new URL('https://localloop.stei.fun/api/events');
-  url.searchParams.set('location', destination.regency.replace(/^kota /i, ''));
-  url.searchParams.set('event_format', 'in_person');
-  const { items } = await read(url, localLoopSchema);
-  const matching = items.filter(item => item.status === 'published' && item.event_format === 'in_person'
-    && sameLocality(item.location, destination) && Date.parse(item.ends_at) > Date.parse(item.starts_at))
-    .map(item => {
-      const isSample = demoMarker.test(item.title) || demoMarker.test(item.description ?? '');
-      const phase = now >= Date.parse(item.ends_at) ? 'past' : now >= Date.parse(item.starts_at) ? 'ongoing' : 'upcoming';
-      return {
-        id: item.id, title: item.title, category: item.category ?? null, location: item.location,
-        startsAt: item.starts_at, endsAt: item.ends_at, phase, isSample,
-      };
-    });
-  const active = matching.filter(item => item.phase !== 'past' && !item.isSample)
-    .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
-  const archive = matching.filter(item => item.phase === 'past' || item.isSample)
-    .sort((a, b) => Date.parse(b.endsAt) - Date.parse(a.endsAt));
-  return { active: active.slice(0, 5), archive: archive.slice(0, 2) };
+export async function senandikaSpots(read, destination, { origin = 'https://senandika-sunyi.stei.site', apiKey = '' } = {}) {
+  if (normal(destination.province) !== 'bali') return null;
+  const key = apiKey.trim();
+  const path = key ? '/api/partner/destinations?limit=50' : '/api/destinations?limit=50';
+  const headers = key ? { 'X-API-Key': key } : undefined;
+  const items = await read(new URL(path, origin), senandikaSchema, headers);
+  const coords = resolveCoordinates(destination);
+
+  const mapped = items.map(item => {
+    const rawDistance = coords ? distance(coords.latitude, coords.longitude, item.latitude, item.longitude) : null;
+    const isSample = /^demo-/i.test(item.slug) || demoMarker.test(item.title) || demoMarker.test(item.review);
+    return {
+      slug: item.slug,
+      title: item.title,
+      category: item.category,
+      latitude: item.latitude,
+      longitude: item.longitude,
+      distanceKm: rawDistance,
+      review: item.review,
+      cost: item.cost,
+      access: item.access,
+      etiquette: item.etiquette,
+      checkedOn: item.checked_on,
+      ratingAverage: item.rating_average,
+      ratingCount: item.rating_count,
+      isSample,
+    };
+  });
+
+  const withinReach = coords
+    ? mapped.filter(item => item.distanceKm !== null && item.distanceKm <= baliRadiusKm)
+      .sort((a, b) => a.distanceKm - b.distanceKm)
+    : mapped;
+
+  return withinReach.slice(0, 3).map(item => ({
+    ...item,
+    distanceKm: item.distanceKm === null ? null : Math.round(item.distanceKm * 100) / 100,
+  }));
 }
 
-export async function nearbyParking(read, destination) {
-  const { latitude, longitude } = destination;
-  if (latitude === undefined || longitude === undefined) return null;
-  const url = new URL('https://sebatskuy.stei.site/api/public/availability');
-  url.searchParams.set('near', latitude + ',' + longitude);
-  url.searchParams.set('radiusKm', String(radiusKm));
-  const { data } = await read(url, parkirInSchema);
-  return data.map(zone => ({
-    id: zone.zoneId, name: zone.name, latitude: zone.lat, longitude: zone.lng,
-    totalSlots: zone.totalSlots, freeSlots: zone.freeSlots, tariffPerHour: zone.tariffPerHour,
-    updatedAt: zone.updatedAt, distanceKm: distance(latitude, longitude, zone.lat, zone.lng),
-  })).filter(zone => zone.distanceKm <= radiusKm)
-    .sort((a, b) => a.distanceKm - b.distanceKm).slice(0, 3)
-    .map(zone => ({ ...zone, distanceKm: Math.round(zone.distanceKm * 100) / 100 }));
+const skillLabels = {
+  READING: 'Membaca kisah budaya',
+  WRITING: 'Jurnal jejak kunjungan',
+  COUNTING: 'Pola, ruang, dan kronologi',
+  INSTRUCTIONS: 'Mengikuti etika kunjungan',
+  ENGAGEMENT: 'Pengamatan dan apresiasi',
+  ROUTINE: 'Irama kunjungan keluarga',
+};
+
+function categoryPriority(category = '') {
+  const key = normal(category);
+  if (key.includes('sejarah')) {
+    return {
+      focus: 'Literasi sejarah dan pencatatan temuan keluarga',
+      order: ['READING', 'WRITING', 'COUNTING', 'ENGAGEMENT', 'INSTRUCTIONS', 'ROUTINE'],
+    };
+  }
+  if (key.includes('kampung') || key.includes('tradisi')) {
+    return {
+      focus: 'Kesiapan etika adat dan ritme kunjungan keluarga',
+      order: ['ROUTINE', 'INSTRUCTIONS', 'ENGAGEMENT', 'READING', 'WRITING', 'COUNTING'],
+    };
+  }
+  return {
+    focus: 'Apresiasi seni, kriya, dan keterlibatan terarah',
+    order: ['INSTRUCTIONS', 'ENGAGEMENT', 'COUNTING', 'READING', 'WRITING', 'ROUTINE'],
+  };
+}
+
+function buildPrompt(code, destination) {
+  const place = destination.name;
+  const rule = destination.etiquette?.[0];
+  const story = destination.narrative?.title;
+  switch (code) {
+    case 'READING':
+      return story
+        ? `Baca kisah “${story}” di ${place} bersama anak sesuai tahap baca.`
+        : `Baca ringkasan latar budaya ${place} bersama anak sebelum berkeliling.`;
+    case 'WRITING':
+      return `Ajak anak mencatat atau menggambar satu temuan budaya dari ${place} di jurnal perjalanan.`;
+    case 'COUNTING':
+      return `Amati dan hitung pola motif, tata ruang bangunan, atau penanda waktu bersejarah di ${place}.`;
+    case 'INSTRUCTIONS':
+      return rule
+        ? `Latih anak mengikuti etika kunjungan di ${place}: ${rule}`
+        : `Latih anak mengikuti arahan pemandu dan tata krama setempat di ${place}.`;
+    case 'ENGAGEMENT':
+      return `Ajak anak mengamati detail kriya atau tradisi di ${place}, lalu ceritakan hal yang paling berkesan.`;
+    case 'ROUTINE':
+      return `Susun urutan kunjungan singkat dan jeda istirahat agar anak nyaman menghormati suasana di ${place}.`;
+    default:
+      return `Dampingi anak mengenal konteks budaya ${place} secara bertahap.`;
+  }
+}
+
+export async function nexLearningGuide(read, destination, { origin = 'https://nex.stei.site', apiKey = '' } = {}) {
+  const key = apiKey.trim();
+  if (!key) {
+    const error = new Error('missing_api_key');
+    error.kind = 'missing_api_key';
+    throw error;
+  }
+  const { skills } = await read(new URL('/api/partner/skills', origin), nexSkillsSchema, { 'X-API-Key': key });
+  const byCode = new Map();
+  for (const skill of skills) {
+    if (!byCode.has(skill.code)) byCode.set(skill.code, skill.maxLevel);
+  }
+  const { focus, order } = categoryPriority(destination.category);
+  const prompts = order
+    .filter(code => byCode.has(code))
+    .slice(0, 3)
+    .map(code => ({
+      code,
+      label: skillLabels[code],
+      maxLevel: byCode.get(code),
+      activity: buildPrompt(code, destination),
+    }));
+  return { focus, prompts };
 }
 
 function distance(lat, lon, targetLat, targetLon) {

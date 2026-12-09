@@ -63,7 +63,10 @@ test('HTTP catalog, authentication and registration', async (t) => {
       'situs-gunung-padang', 'tenganan-pegringsingan', 'desa-trunyan', 'kanekes-baduy', 'museum-kaa',
     ]);
     assert.equal(destinations[2].narrative, undefined);
-    assert.equal((await (await get('/api/destinations/ubud')).json()).events[0].id, 'demo-tari');
+    const ubud = await (await get('/api/destinations/ubud')).json();
+    assert.equal(ubud.events[0].id, 'demo-tari');
+    assert.equal(ubud.latitude, -8.5069);
+    assert.equal(ubud.longitude, 115.2625);
     assert.equal((await (await get('/api/events?destinationId=ubud&upcoming=true')).json()).items.length, 1);
     assert.equal((await get('/api/events?upcoming=invalid')).status, 400);
     assert.equal((await get('/api/events/missing')).status, 404);

@@ -30,7 +30,7 @@ export default function Home() {
     </View>
 
     <Card title="Rangkai Jejak">
-      <Copy>Pilih destinasi budaya, lihat kegiatan di kotanya, dan temukan parkir di sekitar titik awal.</Copy>
+      <Copy>Pilih destinasi budaya, temukan persinggahan tenang di Bali, dan susun panduan belajar keluarga.</Copy>
       <Action label="Rencanakan kunjungan" onPress={() => router.push('/journey')} />
     </Card>
 

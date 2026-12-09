@@ -1,32 +1,25 @@
-# Evaluasi API mitra
+# Integrasi API mitra SET H
 
-Pemeriksaan 3 Desember 2026 menggunakan GET pada dokumentasi dan endpoint baca yang dipublikasikan. Skala internal 1–5. Bobot relevansi DDD 25%, manfaat 25%, keandalan teramati 20%, dokumentasi 15%, kelayakan 10%, akses 5%. Keandalan hanya dinilai dari pemeriksaan saat itu.
+Pemeriksaan 9 Desember 2026 menginspeksi langsung spesifikasi OpenAPI dan endpoint live kedua mitra SET H: **k02-Senandika Sunyi** dan **k02-NEX (LangkahBelajar)**.
 
-| Kandidat | DDD | Manfaat | Keandalan | Docs | Kelayakan | Akses | Bobot /100 | Keputusan |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
-| LocalLoop | 5 | 4 | 4 | 5 | 4 | 5 | 89 | Dipilih. Discovery kegiatan komunitas. GET publik berhasil, tanpa header CORS pada probe Web. |
-| ParkirIn · Sebatskuy | 4 | 4 | 4 | 5 | 5 | 5 | 86 | Dipilih. Zona parkir dekat destinasi dengan jarak dan data simulasi yang jelas. |
-| ParkirKita · KitaMantap | 4 | 3 | 4 | 5 | 3 | 3 | 75 | Cadangan. Endpoint partner khusus meminta key dan data publik contoh hanya berisi tiga lokasi. |
-| Dine-N-Dash · Tandaihadir | — | — | — | — | — | — | — | URL docs memberi HTTP 200 untuk halaman frontend, kontrak API belum terverifikasi. |
+| Mitra SET H | Origin aktif | Spesifikasi OpenAPI | Status probe 9 Des 2026 | Peran di Rangkai Jejak |
+| --- | --- | --- | --- | --- |
+| **Senandika Sunyi (K02)** | `https://senandika-sunyi.stei.site` *(tunnel lama `azmizaf.my.id` HTTP 530)* | `/api/openapi.json` (HTTP 200) | `GET /api/health` dan `GET /api/destinations?limit=50` HTTP 200 (3 kurasi Bali); `/api/partner/destinations` HTTP 401 tanpa key | Rekomendasi persinggahan tenang & catatan lapangan terverifikasi (biaya, akses, etika, tanggal cek) di sekitar destinasi Bali |
+| **NEX · LangkahBelajar (K02)** | `https://nex.stei.site` | `/api/openapi.json` (HTTP 200, OpenAPI 3.1.0) | `GET /api/health` HTTP 200; `GET /api/partner/skills` HTTP 401 tanpa `X-API-Key` (`skills:read`) | Panduan aktivitas belajar keluarga bertahap di lokasi budaya yang dipetakan dari keterampilan live NEX ke kategori, narasi, dan etika destinasi |
 
-Dokumentasi LingoGo, TheDeadliners, Senandika Sunyi, PawPaw, Sabeb, MatchaBaoBei, StepSafe, KononKatanya, TubeSenamSKS, Bebas, Bisin dan DuoTrio mengembalikan HTTP 530. Veriqu gagal resolusi DNS. Kemampuan API layanan tersebut belum dinilai.
+## Kontrak kerja SET H
 
-## Kontrak kerja yang diusulkan
-
-| Isian | LocalLoop | ParkirIn |
+| Isian | Senandika Sunyi (K02) | NEX · LangkahBelajar (K02) |
 | --- | --- | --- |
-| Identitas | LocalLoop, kategori Tourism & Culture Exchange | Sebatskuy K02, kategori Smart City & Mobility |
-| Origin dan rute | https://localloop.stei.fun · GET /api/events | https://sebatskuy.stei.site · GET /api/public/availability |
-| Otorisasi | Public read. Rute /api/public/events dengan key memiliki kontrak tersendiri | Public read. X-API-Key opsional untuk tingkat kuota yang lebih tinggi |
-| Query | location, event_format=in_person | near=lat,lng, radiusKm=2 |
-| Respons | items[] dengan identitas, kategori, lokasi, status dan periode kegiatan | version, source, data[] dengan ID, nama, posisi, kapasitas, slot tersedia, tarif, mata uang dan waktu sumber |
-| Validasi dan pemetaan | Kegiatan terbit dan tatap muka. Kota/kabupaten serta provinsi harus sesuai. Kegiatan lampau dan demo masuk arsip | Koordinat valid, slot konsisten, IDR. Hitung sendiri jarak garis lurus, urutkan dan ambil tiga zona dalam 2 km |
-| Rate limit | Belum dikonfirmasi untuk GET /api/events. Cache 5 menit | Dokumentasi 30 permintaan/menit/IP tanpa key. Cache 30 detik |
-| Error | Sumber tidak tersedia pada timeout, non-2xx atau skema buruk. 200 kosong adalah cakupan kosong | Sama. Destinasi tanpa koordinat menghasilkan no_coverage tanpa request |
-| Penggunaan data | Tampilkan judul, kategori, lokasi dan tanggal dengan atribusi. Data pribadi dan reservasi dikecualikan | Tampilkan hanya data zona publik, atribusi dan label simulasi. Tanpa reservasi dan pembayaran |
-| Kontak | Konfirmasi melalui pengurus tim LocalLoop | [Repositori Sebatskuy](https://github.com/mgalfathan/TST-PAWM-SEBATSKUYY) |
-| Tanggung jawab | Mitra menjaga definisi DTO/kota, NusaJejak menjaga filter dan cache | Mitra menjaga skema dan penandaan simulasi, NusaJejak menjaga pencocokan koordinat dan penjelasan UI |
+| Identitas | Senandika Sunyi · Curated destinations & visitor feedback in Bali | NEX — LangkahBelajar · Family & caregiver guided learning |
+| Origin dan rute | `https://senandika-sunyi.stei.site` · `GET /api/partner/destinations` (fallback publik `GET /api/destinations`) | `https://nex.stei.site` · `GET /api/partner/skills` |
+| Otorisasi | `X-API-Key` melalui `SENANDIKA_API_KEY` di Journey API; rute baca publik tersedia tanpa key | `X-API-Key` berskup `skills:read` melalui `NEX_API_KEY` di Journey API (tanpa mengekspos data anak) |
+| Query | `limit=50` | Tidak ada parameter query |
+| Respons | Array `Destination`: `slug`, `title`, `category`, `latitude`, `longitude`, `review`, `cost`, `access`, `etiquette`, `checked_on`, `published_at`, `rating_average`, `rating_count`, `like_count` | `{ skills: [{ code, maxLevel }] }` dengan `code` ∈ `READING`, `WRITING`, `COUNTING`, `INSTRUCTIONS`, `ENGAGEMENT`, `ROUTINE` |
+| Validasi dan pemetaan | Hanya dipanggil untuk destinasi Provinsi Bali (luar Bali → `no_coverage`). Hitung jarak Haversine (termasuk fallback koordinat Ubud), filter ≤ 35 km, urutkan 3 terdekat, tandai entri contoh (`demo-*` / `"Contoh"`) | Validasi skema Zod, petakan kategori destinasi (`Seni`/`Kriya`, `Situs sejarah`, `Kampung adat`/`Tradisi`) ke 3 keterampilan relevan beserta tahap `1..maxLevel` dan panduan kontekstual |
+| Cache & ketahanan | Cache 5 menit; timeout 3,5 detik; 1 retry pada 502/503/504 | Cache 10 menit; timeout 3,5 detik; tanpa retry pada 401/403/429 atau saat `NEX_API_KEY` belum diisi (`unavailable`) |
+| Penggunaan data | Tampilkan judul, kategori, jarak, biaya, akses, etika, ulasan kurator, tanggal cek lapangan, dan tautan peta dengan atribusi dokumentasi | Tampilkan fokus belajar keluarga, tahap keterampilan, dan aktivitas pengamatan budaya tanpa data pribadi anak/pengasuh |
 
-Kontrak kerja ini merupakan catatan implementasi dan usulan bagi kedua tim. Konfirmasi kontak, izin penggunaan untuk rilis publik, dan pemberitahuan perubahan masih menunggu tanggapan.
+Pertukaran `SENANDIKA_API_KEY` dan `NEX_API_KEY` (`skills:read`) dilakukan antar pengelola tim dan dipasang hanya pada environment server `journey-api`.
 
-[Sumber LocalLoop](https://localloop.stei.fun/api/docs) · [Sumber ParkirIn](https://sebatskuy.stei.site/api/docs/) · [Sumber ParkirKita](https://kitamantap.stei.site/api/docs)
+[Dokumentasi Senandika Sunyi](https://senandika-sunyi.stei.site/api/docs) · [Dokumentasi NEX LangkahBelajar](https://nex.stei.site/api/docs)

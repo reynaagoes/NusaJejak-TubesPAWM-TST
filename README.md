@@ -6,7 +6,7 @@ NusaJejak membantu pengguna menjelajahi destinasi budaya Indonesia, menemukan ke
 | --- | --- |
 | **TST · Culture Exchange API** | REST API untuk katalog destinasi, kegiatan budaya, dan pendaftaran peserta. Candidate lokal juga mendukung pembuatan akun dan pemulihan sesi melalui SQLite. |
 | **PAWM · Expo Mobile** | Beranda, Jelajahi, Kegiatan, dan Profil menggunakan Expo Router Tabs. Detail, pendaftaran, Rangkai Jejak dan autentikasi menggunakan Stack. Aplikasi memanggil kedua layanan melalui `ApiService.js`. |
-| **TST · Journey API** | Menggabungkan konteks destinasi dengan kegiatan satu kota dari LocalLoop dan zona parkir simulasi dari ParkirIn. Dijalankan di luar STB. |
+| **TST · Journey API** | Menggabungkan konteks destinasi dengan persinggahan tenang di Bali dari Senandika Sunyi dan panduan tahap belajar keluarga dari NEX LangkahBelajar. Dijalankan di luar STB. |
 
 Tim TST × PAWM ITB 2026. Identitas lengkap kedua anggota dan URL video menunggu data penyerahan tim. Lihat [arsitektur dan DDD](documentation/ARCHITECTURE.md), [kontrak mitra](documentation/PARTNERS.md), [operasi dan rilis](documentation/DEPLOYMENT.md), serta [storyboard demo](documentation/DEMO.md).
 
@@ -152,6 +152,8 @@ Atur konfigurasi API melalui environment shell atau `services/culture-api/.env`,
 | `EXPO_PUBLIC_CULTURE_API_URL` | Expo | Override opsional. Default `https://nusajejak.stei.site`. Origin atau URL lama dengan akhiran `/api` diterima. Contoh lokal `http://127.0.0.1:39020` |
 | `EXPO_PUBLIC_JOURNEY_API_URL` | Expo | Opsional untuk katalog dasar. Isi `http://127.0.0.1:39021` untuk demo Web. Rilis memakai origin HTTPS Journey API |
 | `CULTURE_API_URL` | Journey API | Origin Culture API. Default `https://nusajejak.stei.site`. Pakai loopback pada demo |
+| `SENANDIKA_API_URL`, `SENANDIKA_API_KEY` | Journey API | Origin `https://senandika-sunyi.stei.site`. Tanpa key memakai rute baca publik `/api/destinations`; dengan key memakai `/api/partner/destinations` |
+| `NEX_API_URL`, `NEX_API_KEY` | Journey API | Origin `https://nex.stei.site`. Memerlukan `X-API-Key` berskup `skills:read` untuk `/api/partner/skills` |
 | `CULTURE_API_HOST_PORT` | Compose | `3000`, dipublikasikan pada loopback host |
 | `CULTURE_API_CPUS` | Compose | `0.50` |
 | `CULTURE_API_MEMORY` | Compose | `128m` |
@@ -201,10 +203,10 @@ Suite mencakup validasi katalog, kuota, duplikasi, persistensi SQLite, pembuatan
 | Deployment publik | **FAIL** HTTP 530 pada 3 Desember 2026. Image kandidat masih menunggu preflight dan persetujuan rollout |
 | Milestone 3 · Regresi lokal, kompatibilitas SDK, dan fixture adapter | **PASS** |
 | Sinkronisasi GitHub | Remote terverifikasi. Perubahan candidate masih lokal |
-| Integrasi nyata dengan LocalLoop dan ParkirIn | **PASS** HTTP gabungan lokal memakai dua endpoint mitra live. Hosting Journey API publik tertunda |
+| Integrasi SET H dengan Senandika Sunyi dan NEX LangkahBelajar | **PASS** kontrak dan adaptasi lokal. Senandika Sunyi live HTTP 200; NEX siap terhubung begitu `NEX_API_KEY` dipasang. Hosting Journey API publik tertunda |
 
 Untuk build Android bertanda tangan, hubungkan proyek ke akun tim EAS dan jalankan `npx eas-cli build --platform android --profile preview` dari `apps/mobile` setelah kredensial signing tersedia. Profil ini menghasilkan APK dan menggunakan origin produksi. Hasil ekspor bundel Android belum bisa diinstal sebagai APK.
 
 ## Integrasi API kelompok lain
 
-Dari `services/journey-api` atur `CULTURE_API_URL=http://127.0.0.1:39020` dan `WEB_ORIGIN=http://localhost:8096` di PowerShell, lalu jalankan `npm.cmd start`. Pada terminal Expo atur `EXPO_PUBLIC_JOURNEY_API_URL=http://127.0.0.1:39021` sebelum menjalankan Metro. Buka **Beranda → Rencanakan kunjungan → Museum Konperensi Asia Afrika**. Untuk menjalankan tiga proses dari awal, ikuti [README Tugas 3](README.txt). Template [Compose Journey](deploy/journey/docker-compose.yml) untuk VM atau host selain STB.
+Dari `services/journey-api` atur `CULTURE_API_URL=http://127.0.0.1:39020`, `WEB_ORIGIN=http://localhost:8096`, serta opsional `SENANDIKA_API_KEY` dan `NEX_API_KEY` di PowerShell, lalu jalankan `npm.cmd start`. Pada terminal Expo atur `EXPO_PUBLIC_JOURNEY_API_URL=http://127.0.0.1:39021` sebelum menjalankan Metro. Buka **Beranda → Rencanakan kunjungan → Ubud**. Untuk menjalankan tiga proses dari awal, ikuti [README Tugas 3](README.txt). Template [Compose Journey](deploy/journey/docker-compose.yml) untuk VM atau host selain STB.

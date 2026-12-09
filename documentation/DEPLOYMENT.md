@@ -19,7 +19,7 @@ Setelah backup, kompatibilitas, pengujian kandidat, batas sumber daya, dan rollb
 
 ## Journey API di luar STB
 
-Build `services/journey-api/Dockerfile` pada host VM/staging yang berizin memakai `deploy/journey/docker-compose.yml`. Publikasikan port internal 39021 melalui reverse proxy HTTPS. Atur `CULTURE_API_URL` ke origin Culture yang cocok dengan lingkungan dan `WEB_ORIGIN` ke origin Expo Web jika digunakan. Verifikasi `/health` dan `/api/journeys/museum-kaa`. Pastikan dua sumber terbaca dan zona dipilih berdasarkan lokasi, lalu set `EXPO_PUBLIC_JOURNEY_API_URL` pada konfigurasi build. Parameter endpoint hanya menerima ID destinasi katalog. Pengujian kegagalan memakai fixture lokal.
+Build `services/journey-api/Dockerfile` pada host VM/staging yang berizin memakai `deploy/journey/docker-compose.yml`. Publikasikan port internal 39021 melalui reverse proxy HTTPS. Atur `CULTURE_API_URL` ke origin Culture yang cocok dengan lingkungan, pasang `SENANDIKA_API_KEY` dan `NEX_API_KEY` di environment server, serta atur `WEB_ORIGIN` ke origin Expo Web jika digunakan. Verifikasi `/health` dan `/api/journeys/ubud`. Pastikan dua sumber SET H terbaca sesuai cakupan dan kunci mitra, lalu set `EXPO_PUBLIC_JOURNEY_API_URL` pada konfigurasi build. Parameter endpoint hanya menerima ID destinasi katalog. Pengujian kegagalan memakai fixture lokal.
 
 ## APK
 

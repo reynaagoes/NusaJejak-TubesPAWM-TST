@@ -1,11 +1,15 @@
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
+import { ApiService } from '../src/ApiService.js';
 import { cultureBase } from '../src/cultureBase.mjs';
 import { request } from '../src/request.mjs';
 
 const origin = 'https://nusajejak.stei.site';
 const originalFetch = globalThis.fetch;
+const originalJourneyUrl = process.env.EXPO_PUBLIC_JOURNEY_API_URL;
 afterEach(() => {
   globalThis.fetch = originalFetch;
+  if (originalJourneyUrl === undefined) delete process.env.EXPO_PUBLIC_JOURNEY_API_URL;
+  else process.env.EXPO_PUBLIC_JOURNEY_API_URL = originalJourneyUrl;
   jest.useRealTimers();
 });
 
@@ -30,6 +34,27 @@ describe('Culture API configuration', () => {
   test('surfaces server errors', async () => {
     globalThis.fetch = jest.fn(async () => Response.json({ error: 'Kuota penuh' }, { status: 409 }));
     await expect(request(cultureBase(), '/events/demo/register')).rejects.toThrow('Kuota penuh');
+  });
+});
+
+describe('Rangkai Jejak Journey API client', () => {
+  test('throws a clear message when EXPO_PUBLIC_JOURNEY_API_URL is unset', () => {
+    delete process.env.EXPO_PUBLIC_JOURNEY_API_URL;
+    expect(() => ApiService.journey('ubud')).toThrow('Layanan perencana belum dikonfigurasi.');
+  });
+
+  test('requests the SET H journey composition payload for a destination', async () => {
+    process.env.EXPO_PUBLIC_JOURNEY_API_URL = 'http://127.0.0.1:39021';
+    const payload = {
+      destinationId: 'ubud',
+      partners: {
+        senandikaSunyi: { name: 'Senandika Sunyi', docs: 'https://senandika-sunyi.stei.site/api/docs', status: 'available', data: [] },
+        nex: { name: 'NEX · LangkahBelajar', docs: 'https://nex.stei.site/api/docs', status: 'unavailable', data: null },
+      },
+    };
+    globalThis.fetch = jest.fn(async () => Response.json(payload));
+    await expect(ApiService.journey('ubud')).resolves.toEqual(payload);
+    expect(globalThis.fetch).toHaveBeenCalledWith('http://127.0.0.1:39021/api/journeys/ubud', expect.any(Object));
   });
 });
 

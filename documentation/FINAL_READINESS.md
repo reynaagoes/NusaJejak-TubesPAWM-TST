@@ -16,7 +16,7 @@ Baseline `af077ae`, branch `checkpoint/final-boss-v2-before`. Perubahan staged, 
 
 | Persyaratan | Implementasi | Bukti dan status |
 | --- | --- | --- |
-| TST: kaji dua kelompok dan susun layanan baru | LocalLoop dan Sebatskuy di Journey API | PASS kontrak publik dan HTTP gabungan lokal. Catatan kerja mitra tersedia. Persetujuan tertulis eksternal tertunda. |
+| TST: kaji dua kelompok dan susun layanan baru | Senandika Sunyi dan NEX LangkahBelajar (SET H) di Journey API | PASS kontrak OpenAPI, adapter, dan isolasi kegagalan. Senandika live HTTP 200; NEX menunggu `NEX_API_KEY` (`skills:read`). |
 | TST: arsitektur dan penggunaan | Diagram, `README.txt`, protokol pencocokan | PASS dokumen dan jalur akses lokal. |
 | TST: lokasi layanan di luar STB | Compose Journey terpisah dan konfigurasi origin | BLOCKED. Host VM/HTTPS belum terverifikasi. |
 | TST: URL repositori dan layanan | Origin GitHub diverifikasi. Culture hostname terdaftar. | Public Culture FAIL. Public Journey belum ada. |
@@ -24,7 +24,7 @@ Baseline `af077ae`, branch `checkpoint/final-boss-v2-before`. Perubahan staged, 
 | PAWM: React Native Expo, minimal empat layar, Stack + Tabs | Empat tab dan layar detail, Rangkai Jejak, formulir | TypeScript dan lint lulus pada checkpoint lokal. Laporan uji menyimpan hasil browser terbaru. |
 | PAWM: login, formulir tervalidasi, state management | SessionProvider, SecureStore native, bookmark AsyncStorage, signup dan event form | PASS backend lokal. Perangkat native belum diuji. |
 | PAWM: ApiService.js dan Culture API | API client, error handling dan abort | PASS tes URL dan HTTP. Katalog lokal berisi 11 destinasi. |
-| PAWM: dua layanan eksternal dan fallback | Adapter LocalLoop/ParkirIn, validasi, TTL, isolasi | PASS 7 tes Journey dan live HTTP. |
+| PAWM: dua layanan eksternal dan fallback | Adapter Senandika Sunyi/NEX, validasi, TTL, isolasi | PASS suite tes Journey, fixture mitra SET H, dan Jest. |
 | PAWM: loading, empty dan error | Komponen bersama dan status sumber | PASS fixture dan alur browser untuk pemulihan jaringan dan kegagalan mitra. |
 | PAWM: Jest, tes fungsional dan integrasi | Tes mobile, Culture, Journey, laporan PDF | PASS suite otomatis. Artefak dan bukti publik dipisahkan menurut lingkungan. |
 | PAWM: icon, splash, HTTPS | Aset brand, plugin splash, origin HTTPS bawaan dan profil APK | Konfigurasi ada. Publik Culture FAIL, verifikasi native tertunda. |

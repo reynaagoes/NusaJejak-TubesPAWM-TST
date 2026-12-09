@@ -3,12 +3,11 @@ import { useCallback, useState } from 'react';
 import { Linking, StyleSheet, Text, View } from 'react-native';
 import { ApiService } from '../../src/ApiService';
 import { useBookmarks } from '../../src/bookmarks';
-import { destinationLocation, eventDate, type DestinationDetail } from '../../src/catalog';
+import { destinationLocation, type DestinationDetail } from '../../src/catalog';
 import { DestinationCover, EventCard, Eyebrow } from '../../src/editorial';
-import { journeyConfigured, type CommunityEvent, type Journey, type ParkingZone, type Source } from '../../src/journey';
+import { journeyConfigured, type CuratedSpot, type Journey, type LearningPrompt, type Source } from '../../src/journey';
 import { Action, Card, Copy, Feedback, Heading, Loading, Page, ScreenIntro, font, palette, useResource } from '../../src/ui';
 
-const money = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 });
 const number = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2 });
 
 export default function JourneyDetail() {
@@ -25,10 +24,10 @@ export default function JourneyDetail() {
   const result = destination && integration.data?.destinationId === destination.id ? integration.data : undefined;
   const integrationError = integration.error || (integration.data && !result
     ? 'Layanan mitra mengembalikan destinasi yang berbeda. Coba lagi.' : '');
-  const events = result?.partners.localLoop;
-  const parking = result?.partners.parkirIn;
-  const recommended = parking?.data?.find(zone => zone.freeSlots > 0);
-  const nearbyEvent = events?.data?.active[0];
+  const senandika = result?.partners.senandikaSunyi;
+  const nex = result?.partners.nex;
+  const nearestSpot = senandika?.data?.[0];
+  const primaryPrompt = nex?.data?.prompts[0];
   const isSaved = !!destination && saved.ids.includes(destination.id);
 
   async function toggleSaved(destinationId: string) {
@@ -48,8 +47,13 @@ export default function JourneyDetail() {
         <Text style={styles.kicker}>RANGKAI JEJAK</Text>
         <Text accessibilityRole="header" style={styles.planTitle}>Rencana kunjungan</Text>
         <Text style={styles.planCopy}>{destination.summary}</Text>
-        {recommended ? <Text style={styles.planCopy}>{recommended.name} tercatat sekitar {number.format(recommended.distanceKm)} km dari titik awal. Data parkir adalah simulasi.</Text> : null}
-        {nearbyEvent ? <Text style={styles.planCopy}>Jika ingin melanjutkan di kota yang sama, lihat {nearbyEvent.title} pada {eventDate(nearbyEvent.startsAt)}.</Text> : null}
+        {nearestSpot ? <Text style={styles.planCopy}>
+          Persinggahan terdekat kurasi Senandika Sunyi adalah {nearestSpot.title}
+          {nearestSpot.distanceKm !== null ? ` (${number.format(nearestSpot.distanceKm)} km dari titik awal)` : ''}.
+        </Text> : null}
+        {primaryPrompt ? <Text style={styles.planCopy}>
+          Fokus belajar keluarga ({primaryPrompt.label} · Tahap 1–{primaryPrompt.maxLevel}): {primaryPrompt.activity}
+        </Text> : null}
       </View>
       <Action label="Baca kisah destinasi" onPress={() => router.push({ pathname: '/destination/[id]', params: { id: destination.id } })} />
       <Action label={isSaved ? 'Hapus titik awal dari tersimpan' : 'Simpan titik awal jejak'} variant="secondary"
@@ -59,28 +63,26 @@ export default function JourneyDetail() {
 
       {!journeyConfigured ? <Card title="Layanan mitra belum terhubung"><Copy>Destinasi dan kegiatan NusaJejak tetap dapat digunakan.</Copy></Card> : null}
       {journeyConfigured && (!result || integrationError) ? <Loading error={integrationError} retry={integration.retry} /> : null}
-      {events ? <Card title="Kegiatan di kota yang sama" meta={events.name}>
-        {events.status === 'unavailable' ? <Copy>Kegiatan dari LocalLoop sementara tidak dapat dimuat.</Copy> : null}
-        {events.data && events.data.active.length === 0 ? <Copy>Belum ada kegiatan aktif yang cocok dengan lokasi ini.</Copy> : null}
-        {events.data?.active.map(item => <EventSummary key={item.id} item={item} />)}
-        {events.data?.archive.length ? <Eyebrow>Arsip komunitas</Eyebrow> : null}
-        {events.data?.archive.map(item => <EventSummary key={item.id} item={item} />)}
-        <SourceLink source={events} />
+
+      {senandika ? <Card title="Persinggahan tenang di sekitar titik awal" meta={senandika.name}>
+        {senandika.status === 'unavailable' ? <Copy>Kurasi destinasi dari Senandika Sunyi sementara tidak dapat dimuat.</Copy> : null}
+        {senandika.status === 'no_coverage' ? <Copy>Kurasi Senandika Sunyi saat ini khusus melayani wilayah Bali.</Copy> : null}
+        {senandika.status === 'empty' ? <Copy>Belum ada persinggahan Senandika Sunyi dalam jangkauan perjalanan dari destinasi ini.</Copy> : null}
+        {senandika.data?.map(spot => <SpotSummary key={spot.slug} spot={spot} onMapError={setActionError} />)}
+        <SourceLink source={senandika} />
       </Card> : null}
-      {parking ? <Card title="Parkir di sekitar titik awal" meta={parking.name + ' · Simulasi'}>
-        {parking.status === 'unavailable' ? <Copy>Data ParkirIn sementara tidak dapat dimuat.</Copy> : null}
-        {parking.status === 'no_coverage' ? <Copy>Koordinat destinasi belum tersedia untuk pencarian parkir.</Copy> : null}
-        {parking.status === 'empty' ? <Copy>Tidak ada zona ParkirIn dalam radius 2 km.</Copy> : null}
-        {parking.data?.length ? <Copy>Jarak garis lurus dari destinasi. Slot dan tarif berasal dari simulasi dan dapat berubah.</Copy> : null}
-        {parking.data?.map(zone => <View key={zone.id} style={styles.result}>
-          <Heading section>{zone.name}</Heading>
-          <Copy>{number.format(zone.distanceKm)} km · {zone.freeSlots}/{zone.totalSlots} slot · {money.format(zone.tariffPerHour)}/jam</Copy>
-          <Copy>Pembaruan sumber {eventDate(zone.updatedAt)}</Copy>
-          <Action label="Lihat titik parkir di peta" variant="secondary" compact onPress={() => { void openZone(zone, setActionError); }} />
-        </View>)}
-        <SourceLink source={parking} />
+
+      {nex ? <Card title="Jejak belajar keluarga" meta={nex.name}>
+        {nex.status === 'unavailable' ? <Copy>Panduan tahap keterampilan dari NEX LangkahBelajar belum tersedia (menunggu kunci mitra atau layanan sedang tidak terjangkau).</Copy> : null}
+        {nex.status === 'empty' ? <Copy>Belum ada tahap keterampilan yang cocok untuk kategori destinasi ini.</Copy> : null}
+        {nex.data ? <>
+          <Copy>Fokus: {nex.data.focus}</Copy>
+          {nex.data.prompts.map(prompt => <PromptSummary key={prompt.code} item={prompt} />)}
+        </> : null}
+        <SourceLink source={nex} />
       </Card> : null}
-      {events?.status === 'unavailable' || parking?.status === 'unavailable'
+
+      {senandika?.status === 'unavailable' || nex?.status === 'unavailable'
         ? <Action label="Muat ulang data mitra" variant="secondary" onPress={integration.retry} /> : null}
       {destination.events.length > 0 ? <>
         <Heading section>Kegiatan di destinasi ini</Heading>
@@ -91,24 +93,41 @@ export default function JourneyDetail() {
   </Page>;
 }
 
-function EventSummary({ item }: { item: CommunityEvent }) {
-  const status = item.isSample ? 'Simulasi' : item.phase === 'past' ? 'Selesai' : item.phase === 'ongoing' ? 'Berlangsung' : 'Mendatang';
+function SpotSummary({ spot, onMapError }: { spot: CuratedSpot; onMapError: (message: string) => void }) {
+  const distanceLabel = spot.distanceKm !== null ? `${number.format(spot.distanceKm)} km · ` : '';
+  const ratingLabel = spot.ratingAverage !== null && spot.ratingCount > 0
+    ? ` · ★ ${number.format(spot.ratingAverage)} (${spot.ratingCount})` : '';
   return <View style={styles.result}>
-    <Eyebrow>{status}{item.category ? ' · ' + item.category : ''}</Eyebrow>
-    <Heading section>{item.title}</Heading>
-    <Copy>{eventDate(item.startsAt)} · {item.location}</Copy>
+    <Eyebrow>{spot.category}{spot.isSample ? ' · Contoh kurasi' : ''}</Eyebrow>
+    <Heading section>{spot.title}</Heading>
+    <Copy>{distanceLabel}Biaya: {spot.cost}{ratingLabel}</Copy>
+    <Copy>{spot.review}</Copy>
+    <Copy>Akses: {spot.access} · Etika: {spot.etiquette}</Copy>
+    <Copy>Dicek lapangan: {spot.checkedOn}</Copy>
+    <Action label="Lihat lokasi di peta" variant="secondary" compact onPress={() => { void openSpot(spot, onMapError); }} />
+  </View>;
+}
+
+function PromptSummary({ item }: { item: LearningPrompt }) {
+  return <View style={styles.result}>
+    <Eyebrow>{item.code} · Tahap 1–{item.maxLevel}</Eyebrow>
+    <Heading section>{item.label}</Heading>
+    <Copy>{item.activity}</Copy>
   </View>;
 }
 
 function SourceLink({ source }: { source: Source<unknown> }) {
-  const href = source.name === 'LocalLoop' ? 'https://localloop.stei.fun/api/docs' : 'https://sebatskuy.stei.site/api/docs/';
-  return <Link href={href} style={styles.source}>Dokumentasi {source.name}</Link>;
+  if (!source.docs.startsWith('https://')) return null;
+  return <Link href={source.docs} style={styles.source}>Dokumentasi {source.name}</Link>;
 }
 
-async function openZone(zone: ParkingZone, setError: (message: string) => void) {
+async function openSpot(spot: CuratedSpot, setError: (message: string) => void) {
   setError('');
-  try { await Linking.openURL('https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(zone.latitude + ',' + zone.longitude)); }
-  catch { setError('Peta tidak dapat dibuka.'); }
+  try {
+    await Linking.openURL('https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(spot.latitude + ',' + spot.longitude));
+  } catch {
+    setError('Peta tidak dapat dibuka.');
+  }
 }
 
 const styles = StyleSheet.create({
