@@ -10,6 +10,7 @@ services:
     environment:
       DEMO_EMAIL: ${DEMO_EMAIL:-}
       DEMO_PASSWORD: ${DEMO_PASSWORD:-}
+      DEMO_RESET_TOKEN: ${DEMO_RESET_TOKEN:-}
       PARTNER_API_KEYS: ${PARTNER_API_KEYS:-}
       WEB_ORIGIN: ${WEB_ORIGIN:-http://localhost:8081}
     volumes:

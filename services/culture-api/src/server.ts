@@ -18,6 +18,7 @@ const server = createApp(store, {
   password,
   webOrigin: process.env.WEB_ORIGIN || 'http://localhost:8081',
   partnerApiKeys: process.env.PARTNER_API_KEYS,
+  demoResetToken: process.env.DEMO_RESET_TOKEN === 'true',
 })
   .listen(port, host, () => console.log(`Culture API listening on ${host}:${port}`));
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {

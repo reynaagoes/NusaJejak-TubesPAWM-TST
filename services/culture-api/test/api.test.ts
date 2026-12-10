@@ -281,3 +281,88 @@ test('signup, identity and sessions persist without storing credentials or token
     return { email: config.email, password: config.password };
   }
 });
+
+test('password reset issues hashed single-use tokens, revokes old sessions, and updates credentials', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'nusajejak-reset-'));
+  t.after(() => {
+    try { rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
+    catch { /* Windows WAL handle cleanup */ }
+  });
+  const path = join(dir, 'culture.sqlite');
+  const store = createStore(path);
+  const server = createApp(store, { ...config, demoResetToken: true }).listen(0, '127.0.0.1');
+  t.after(async () => {
+    await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+    store.close();
+  });
+  await once(server, 'listening');
+  const address = server.address();
+  assert(address && typeof address === 'object');
+  const base = 'http://127.0.0.1:' + address.port;
+  const req = (route: string, method: string, data?: unknown, token?: string) => fetch(base + route, {
+    method,
+    headers: { ...(data ? { 'Content-Type': 'application/json' } : {}), ...(token ? { Authorization: 'Bearer ' + token } : {}) },
+    ...(data ? { body: JSON.stringify(data) } : {}),
+  });
+
+  const email = 'reset.user@example.test';
+  const oldPassword = 'initial-strong-password';
+  const newPassword = 'updated-strong-password';
+  assert.equal((await req('/api/auth/register', 'POST', { email, fullName: 'Reset User', password: oldPassword })).status, 201);
+  const oldLogin = await req('/api/auth/login', 'POST', { email, password: oldPassword });
+  assert.equal(oldLogin.status, 200);
+  const { token: oldSessionToken } = await oldLogin.json();
+
+  // Unknown email still returns neutral 200 without debugToken
+  const unknownRes = await req('/api/auth/forgot-password', 'POST', { email: 'nobody@example.test' });
+  assert.equal(unknownRes.status, 200);
+  const unknownBody = await unknownRes.json();
+  assert.equal(unknownBody.message, 'Jika email terdaftar, kode pemulihan telah dikirim.');
+  assert.equal(unknownBody.debugToken, undefined);
+
+  // Registered email receives debugToken and stores SHA-256 hash in SQLite
+  const forgotRes = await req('/api/auth/forgot-password', 'POST', { email });
+  assert.equal(forgotRes.status, 200);
+  const forgotBody = await forgotRes.json();
+  assert.equal(forgotBody.message, 'Jika email terdaftar, kode pemulihan telah dikirim.');
+  assert.match(forgotBody.debugToken, /^[a-f0-9]{48}$/);
+
+  const dbCheck = new DatabaseSync(path, { readOnly: true });
+  let storedRow;
+  try {
+    storedRow = dbCheck.prepare('SELECT token_hash, used FROM password_reset_tokens WHERE email = ?').get(email);
+  } finally {
+    dbCheck.close();
+  }
+  assert.equal(storedRow?.token_hash, createHash('sha256').update(forgotBody.debugToken).digest('hex'));
+  assert.equal(storedRow?.used, 0);
+
+  // Short password (< 8) and wrong token are rejected with 400
+  assert.equal((await req('/api/auth/reset-password', 'POST', { email, token: forgotBody.debugToken, newPassword: 'short' })).status, 400);
+  assert.equal((await req('/api/auth/reset-password', 'POST', { email, token: 'wrong-token', newPassword })).status, 400);
+
+  // Expired token is rejected with 400
+  const dbExpire = new DatabaseSync(path);
+  try {
+    dbExpire.prepare('UPDATE password_reset_tokens SET expires_at = ? WHERE email = ?').run(Date.now() - 1000, email);
+  } finally {
+    dbExpire.close();
+  }
+  assert.equal((await req('/api/auth/reset-password', 'POST', { email, token: forgotBody.debugToken, newPassword })).status, 400);
+
+  // Request a fresh token and reset password successfully
+  const freshForgot = await (await req('/api/auth/forgot-password', 'POST', { email })).json();
+  const resetRes = await req('/api/auth/reset-password', 'POST', {
+    email, token: freshForgot.debugToken, newPassword,
+  });
+  assert.equal(resetRes.status, 200);
+  assert.equal((await resetRes.json()).message, 'Kata sandi berhasil diperbarui.');
+
+  // Prior session is invalidated, old password fails, new password succeeds, and token cannot be reused
+  assert.equal((await req('/api/auth/session', 'GET', undefined, oldSessionToken)).status, 401);
+  assert.equal((await req('/api/auth/login', 'POST', { email, password: oldPassword })).status, 401);
+  assert.equal((await req('/api/auth/login', 'POST', { email, password: newPassword })).status, 200);
+  assert.equal((await req('/api/auth/reset-password', 'POST', {
+    email, token: freshForgot.debugToken, newPassword: 'another-password-123',
+  })).status, 400);
+});

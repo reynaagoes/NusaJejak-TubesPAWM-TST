@@ -26,6 +26,12 @@ export const ApiService = {
   }),
   session: (token, signal) => culture('/auth/session', { headers: authorization(token), signal }),
   logout: (token) => culture('/auth/session', { method: 'DELETE', headers: authorization(token) }),
+  forgotPassword: (email) => culture('/auth/forgot-password', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email }),
+  }),
+  resetPassword: (input) => culture('/auth/reset-password', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input),
+  }),
   destinations: (signal) => culture('/destinations', { signal }),
   destination: (id, signal) => culture('/destinations/' + encodeURIComponent(id), { signal }),
   journey: (id, signal) => {

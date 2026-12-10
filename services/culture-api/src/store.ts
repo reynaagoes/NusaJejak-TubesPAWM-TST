@@ -23,8 +23,13 @@ export function createStore(path: string) {
     CREATE TABLE IF NOT EXISTS auth_sessions (
       token_hash TEXT PRIMARY KEY, email TEXT NOT NULL, expires_at INTEGER NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS password_reset_tokens (
+      token_hash TEXT PRIMARY KEY, email TEXT NOT NULL, expires_at INTEGER NOT NULL, used INTEGER NOT NULL DEFAULT 0
+    );
     CREATE INDEX IF NOT EXISTS auth_sessions_email ON auth_sessions(email);
     CREATE INDEX IF NOT EXISTS auth_sessions_expiry ON auth_sessions(expires_at);
+    CREATE INDEX IF NOT EXISTS password_reset_email ON password_reset_tokens(email);
+    CREATE INDEX IF NOT EXISTS password_reset_expiry ON password_reset_tokens(expires_at);
   `);
   const totals = db.prepare('SELECT COALESCE(SUM(participants), 0) AS total FROM registrations WHERE event_id = ?');
   const exists = db.prepare('SELECT 1 FROM registrations WHERE event_id = ? AND account = ?');
@@ -38,6 +43,13 @@ export function createStore(path: string) {
   const session = db.prepare(`SELECT s.email, s.expires_at AS expiresAt, a.full_name AS fullName
     FROM auth_sessions s LEFT JOIN accounts a ON a.email = s.email WHERE s.token_hash = ? AND s.expires_at > ?`);
   const revoke = db.prepare('DELETE FROM auth_sessions WHERE token_hash = ?');
+  const pruneResets = db.prepare('DELETE FROM password_reset_tokens WHERE expires_at <= ?');
+  const clearUserResets = db.prepare('DELETE FROM password_reset_tokens WHERE email = ?');
+  const addResetToken = db.prepare('INSERT INTO password_reset_tokens (token_hash, email, expires_at, used) VALUES (?, ?, ?, 0)');
+  const findValidReset = db.prepare('SELECT token_hash FROM password_reset_tokens WHERE token_hash = ? AND email = ? AND used = 0 AND expires_at > ?');
+  const markResetUsed = db.prepare('UPDATE password_reset_tokens SET used = 1 WHERE token_hash = ?');
+  const updatePassword = db.prepare('UPDATE accounts SET salt = ?, password_hash = ? WHERE email = ?');
+  const revokeAllUserSessions = db.prepare('DELETE FROM auth_sessions WHERE email = ?');
   return {
     auth: {
       addUser: (email: string, name: string, salt: string, hash: string) => addUser.run(email, name, salt, hash).changes === 1,
@@ -49,6 +61,26 @@ export function createStore(path: string) {
       session: (hash: string, now: number) =>
         session.get(hash, now) as { email: string; expiresAt: number; fullName: string | null } | undefined,
       revokeSession: (hash: string) => { revoke.run(hash); },
+      createResetToken(email: string, tokenHash: string, now: number, expiresAt: number) {
+        pruneResets.run(now);
+        clearUserResets.run(email);
+        addResetToken.run(tokenHash, email, expiresAt);
+      },
+      consumeResetTokenAndUpdatePassword(email: string, tokenHash: string, salt: string, passwordHash: string, now: number) {
+        db.exec('BEGIN IMMEDIATE');
+        try {
+          const valid = findValidReset.get(tokenHash, email, now);
+          if (!valid) return false;
+          markResetUsed.run(tokenHash);
+          const updated = updatePassword.run(salt, passwordHash, email);
+          if (updated.changes !== 1) return false;
+          revokeAllUserSessions.run(email);
+          db.exec('COMMIT');
+          return true;
+        } finally {
+          if (db.isTransaction) db.exec('ROLLBACK');
+        }
+      },
     },
     count,
     check: () => db.prepare('SELECT 1 FROM registrations LIMIT 1').all(),

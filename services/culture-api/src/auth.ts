@@ -6,8 +6,15 @@ import type { createStore } from './store.ts';
 const email = z.string().trim().email().max(120).toLowerCase();
 const login = z.object({ email, password: z.string().min(8).max(128) }).strict();
 const signup = z.object({ email, fullName: z.string().trim().min(2).max(80), password: z.string().min(12).max(128) }).strict();
+const forgotPassword = z.object({ email }).strict();
+const resetPassword = z.object({
+  email,
+  token: z.string().trim().min(1).max(128),
+  newPassword: z.string().min(8).max(128),
+}).strict();
 const digest = (value: string) => createHash('sha256').update(value).digest('hex');
 const sessionTtl = 3_600_000;
+const resetTtl = 900_000;
 const limitWindow = 300_000;
 
 function derive(password: string, salt: string) {
@@ -17,7 +24,7 @@ function derive(password: string, salt: string) {
   });
 }
 
-export function createAuth(store: ReturnType<typeof createStore>, demo: { email?: string; password?: string }) {
+export function createAuth(store: ReturnType<typeof createStore>, demo: { email?: string; password?: string; demoResetToken?: boolean }) {
   const router = Router();
   const attempts = new Map<string, { count: number; expires: number }>();
   const dummySalt = randomBytes(16).toString('hex');
@@ -108,6 +115,58 @@ export function createAuth(store: ReturnType<typeof createStore>, demo: { email?
     const hash = tokenHash(req.get('Authorization'));
     if (hash) store.auth.revokeSession(hash);
     res.json({ status: 'signed_out' });
+  });
+
+  router.post('/forgot-password', (req, res) => {
+    if (!req.is('application/json')) return res.status(415).json(jsonOnly);
+    const input = forgotPassword.safeParse(req.body);
+    if (!input.success) {
+      return res.status(400).json({ error: 'Format email tidak valid.', code: 'INVALID_FORGOT_PASSWORD' });
+    }
+    const targetEmail = input.data.email;
+    const delay = retryAfter('reset:' + targetEmail, Date.now());
+    if (delay) return res.set('Retry-After', String(delay)).status(429).json(limited);
+
+    const neutralMessage = 'Jika email terdaftar, kode pemulihan telah dikirim.';
+    const existing = targetEmail === demo.email ? undefined : store.auth.user(targetEmail);
+    if (!existing) {
+      return res.json({ message: neutralMessage });
+    }
+    const token = randomBytes(24).toString('hex');
+    const now = Date.now();
+    store.auth.createResetToken(targetEmail, digest(token), now, now + resetTtl);
+    const includeDebug = process.env.NODE_ENV !== 'production' || process.env.DEMO_RESET_TOKEN === 'true' || demo.demoResetToken === true;
+    return res.json({
+      message: neutralMessage,
+      ...(includeDebug ? { debugToken: token } : {}),
+    });
+  });
+
+  router.post('/reset-password', async (req, res) => {
+    if (!req.is('application/json')) return res.status(415).json(jsonOnly);
+    const input = resetPassword.safeParse(req.body);
+    if (!input.success) {
+      return res.status(400).json({
+        error: 'Data pemulihan kata sandi tidak valid.', code: 'INVALID_RESET_PASSWORD', fields: input.error.flatten().fieldErrors,
+      });
+    }
+    const { email: targetEmail, token, newPassword } = input.data;
+    const delay = retryAfter('reset-confirm:' + targetEmail, Date.now());
+    if (delay) return res.set('Retry-After', String(delay)).status(429).json(limited);
+    busy = true;
+    try {
+      const salt = randomBytes(16).toString('hex');
+      const hash = (await derive(newPassword, salt)).toString('hex');
+      const updated = store.auth.consumeResetTokenAndUpdatePassword(targetEmail, digest(token), salt, hash, Date.now());
+      if (!updated) {
+        return res.status(400).json({
+          error: 'Token pemulihan tidak valid atau sudah kedaluwarsa.', code: 'INVALID_RESET_TOKEN',
+        });
+      }
+      return res.json({ message: 'Kata sandi berhasil diperbarui.' });
+    } finally {
+      busy = false;
+    }
   });
   return { router, authenticate, sessionRequired };
 }

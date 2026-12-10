@@ -35,6 +35,21 @@ describe('Culture API configuration', () => {
     globalThis.fetch = jest.fn(async () => Response.json({ error: 'Kuota penuh' }, { status: 409 }));
     await expect(request(cultureBase(), '/events/demo/register')).rejects.toThrow('Kuota penuh');
   });
+
+  test('calls forgot-password and reset-password endpoints', async () => {
+    globalThis.fetch = jest.fn(async () => Response.json({ message: 'OK', debugToken: 'abc123' }));
+    await expect(ApiService.forgotPassword('user@example.test')).resolves.toEqual({ message: 'OK', debugToken: 'abc123' });
+    expect(globalThis.fetch).toHaveBeenCalledWith(
+      origin + '/api/auth/forgot-password',
+      expect.objectContaining({ method: 'POST', body: JSON.stringify({ email: 'user@example.test' }) }),
+    );
+    await expect(ApiService.resetPassword({ email: 'user@example.test', token: 'abc123', newPassword: 'new-password-8' }))
+      .resolves.toEqual({ message: 'OK', debugToken: 'abc123' });
+    expect(globalThis.fetch).toHaveBeenCalledWith(
+      origin + '/api/auth/reset-password',
+      expect.objectContaining({ method: 'POST' }),
+    );
+  });
 });
 
 describe('Rangkai Jejak Journey API client', () => {

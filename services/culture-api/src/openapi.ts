@@ -170,6 +170,32 @@ export const openapi = {
         description: 'Kirim token untuk mencabut sesi tersebut. Operasi idempoten dan juga menerima permintaan tanpa token.',
         responses: { 200: response('Status keluar.', closedObject({ status: status('signed_out') }), { status: 'signed_out' }), 503: unavailable, 500: internal } },
     },
+    '/api/auth/forgot-password': {
+      post: { tags: ['Akun'], summary: 'Minta token pemulihan kata sandi',
+        description: 'Mengembalikan pesan netral untuk mencegah account enumeration. Pada mode non-produksi atau DEMO_RESET_TOKEN=true, menyertakan debugToken.',
+        requestBody: json(ref('ForgotPasswordInput'), { email: profileExample.email }),
+        responses: {
+          200: response('Permintaan diproses dengan respons netral.', ref('ForgotPasswordResponse'), {
+            message: 'Jika email terdaftar, kode pemulihan telah dikirim.',
+          }),
+          400: error('Format email tidak valid.', 'INVALID_FORGOT_PASSWORD', 'Format email tidak valid.'),
+          429: authLimited, ...writeErrors,
+        },
+      },
+    },
+    '/api/auth/reset-password': {
+      post: { tags: ['Akun'], summary: 'Perbarui kata sandi dengan token pemulihan',
+        description: 'Memvalidasi token sekali pakai (berlaku 15 menit), memperbarui hash kata sandi, dan mencabut seluruh sesi lama.',
+        requestBody: json(ref('ResetPasswordInput'), {
+          email: profileExample.email, token: 'a'.repeat(48), newPassword: 'sandi-baru-aman',
+        }),
+        responses: {
+          200: response('Kata sandi diperbarui.', closedObject({ message: string }), { message: 'Kata sandi berhasil diperbarui.' }),
+          400: error('Input tidak valid atau token tidak cocok/kedaluwarsa.', 'INVALID_RESET_TOKEN', 'Token pemulihan tidak valid atau sudah kedaluwarsa.'),
+          429: authLimited, ...writeErrors,
+        },
+      },
+    },
   },
   components: {
     securitySchemes: {
@@ -192,6 +218,11 @@ export const openapi = {
       }),
       SignupInput: closedObject({ email, fullName: name, password: { ...string, format: 'password', minLength: 12, maxLength: 128 } }),
       LoginInput: closedObject({ email, password: { ...string, format: 'password', minLength: 8, maxLength: 128 } }),
+      ForgotPasswordInput: closedObject({ email }),
+      ForgotPasswordResponse: { type: 'object', additionalProperties: false, properties: { message: string, debugToken: string }, required: ['message'] },
+      ResetPasswordInput: closedObject({
+        email, token: { ...string, minLength: 1, maxLength: 128 }, newPassword: { ...string, format: 'password', minLength: 8, maxLength: 128 },
+      }),
       Profile: closedObject({ email, fullName: name }),
       Session: closedObject({ email, fullName: { ...name, nullable: true }, expiresAt: expiry }),
       Login: closedObject({ email, fullName: { ...name, nullable: true }, expiresAt: expiry, token: { ...string, pattern: '^[a-f0-9]{64}$' } }),

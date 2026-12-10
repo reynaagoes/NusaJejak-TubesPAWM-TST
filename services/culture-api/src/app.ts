@@ -15,7 +15,10 @@ const requireJson: RequestHandler = (req, res, next) => {
   next();
 };
 
-export function createApp(store: ReturnType<typeof createStore>, config: { email?: string; password?: string; webOrigin?: string; partnerApiKeys?: string } = {}) {
+export function createApp(
+  store: ReturnType<typeof createStore>,
+  config: { email?: string; password?: string; webOrigin?: string; partnerApiKeys?: string; demoResetToken?: boolean } = {},
+) {
   const app = express();
   const auth = createAuth(store, config);
   const eventSummary = (event: CulturalEvent, now: number) => {
