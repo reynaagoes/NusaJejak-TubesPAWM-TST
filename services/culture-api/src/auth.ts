@@ -1,5 +1,5 @@
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
-import { Router } from 'express';
+import { Router, type RequestHandler } from 'express';
 import { z } from 'zod';
 import type { createStore } from './store.ts';
 
@@ -110,4 +110,29 @@ export function createAuth(store: ReturnType<typeof createStore>, demo: { email?
     res.json({ status: 'signed_out' });
   });
   return { router, authenticate, sessionRequired };
+}
+
+export function requirePartnerApiKey(configuredKeys?: string): RequestHandler {
+  return (req, res, next) => {
+    const raw = configuredKeys !== undefined ? configuredKeys : (process.env.PARTNER_API_KEYS ?? '');
+    const allowed = raw.split(',').map(key => key.trim()).filter(Boolean)
+      .map(key => createHash('sha256').update(key).digest());
+    const provided = req.get('X-API-Key')?.trim();
+    if (!provided || allowed.length === 0) {
+      return res.set('Cache-Control', 'no-store').status(401).json({
+        error: 'API key mitra tidak valid.', code: 'INVALID_API_KEY',
+      });
+    }
+    const providedHash = createHash('sha256').update(provided).digest();
+    let matched = false;
+    for (const candidate of allowed) {
+      if (timingSafeEqual(providedHash, candidate)) matched = true;
+    }
+    if (!matched) {
+      return res.set('Cache-Control', 'no-store').status(401).json({
+        error: 'API key mitra tidak valid.', code: 'INVALID_API_KEY',
+      });
+    }
+    next();
+  };
 }

@@ -9,7 +9,12 @@ import { test } from 'node:test';
 import { createApp } from '../src/app.ts';
 import { createStore } from '../src/store.ts';
 
-const config = { email: 'demo@example.test', password: 'test-only-pass', webOrigin: 'http://localhost:8081' };
+const config = {
+  email: 'demo@example.test',
+  password: 'test-only-pass',
+  webOrigin: 'http://localhost:8081',
+  partnerApiKeys: 'partner-key-nex, partner-key-senandika',
+};
 const endpoint = '/api/events/demo-tari/register';
 const registration = { fullName: 'Peserta Demo', email: config.email, phone: '081234567890', participants: 2, agree: true };
 
@@ -54,6 +59,10 @@ test('HTTP catalog, authentication and registration', async (t) => {
     assert.equal(spec.openapi, '3.0.3');
     assert.equal(spec.servers[0].url, '/');
     assert.deepEqual(spec.paths['/api/events/{id}/register'].post.security, [{ bearerSession: [] }]);
+    assert.deepEqual(spec.components.securitySchemes.ApiKeyAuth, {
+      type: 'apiKey', in: 'header', name: 'X-API-Key', description: 'Kunci API mitra dari PARTNER_API_KEYS.',
+    });
+    assert.deepEqual(spec.paths['/api/partner/destinations'].get.security, [{ ApiKeyAuth: [] }]);
     assert.equal((await get('/api/docs/package.json')).status, 404);
   });
   await t.test('lists and relates events and destinations', async () => {
@@ -71,6 +80,25 @@ test('HTTP catalog, authentication and registration', async (t) => {
     assert.equal((await get('/api/events?upcoming=invalid')).status, 400);
     assert.equal((await get('/api/events/missing')).status, 404);
     assert.equal((await get('/api/destinations/missing')).status, 404);
+  });
+  await t.test('protects /api/partner/destinations with X-API-Key without locking public /api/destinations', async () => {
+    const publicRes = await get('/api/destinations');
+    assert.equal(publicRes.status, 200);
+    const publicBody = await publicRes.json();
+
+    const missing = await get('/api/partner/destinations');
+    assert.equal(missing.status, 401);
+    assert.equal((await missing.json()).code, 'INVALID_API_KEY');
+
+    const wrong = await get('/api/partner/destinations', { headers: { 'X-API-Key': 'wrong-key' } });
+    assert.equal(wrong.status, 401);
+    assert.equal((await wrong.json()).code, 'INVALID_API_KEY');
+
+    for (const validKey of ['partner-key-nex', 'partner-key-senandika']) {
+      const ok = await get('/api/partner/destinations', { headers: { 'X-API-Key': validKey } });
+      assert.equal(ok.status, 200);
+      assert.deepEqual(await ok.json(), publicBody);
+    }
   });
   await t.test('publishes heritage covers and geographic fields with documented detail sources', async () => {
     const { items } = await (await get('/api/destinations')).json();

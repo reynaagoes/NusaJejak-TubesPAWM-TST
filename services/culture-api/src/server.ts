@@ -13,7 +13,12 @@ if (process.env.NODE_ENV === 'production' && (databasePath === ':memory:' || dat
   throw new Error('Production DATABASE_PATH must be a filesystem path.');
 }
 const store = createStore(databasePath);
-const server = createApp(store, { email, password, webOrigin: process.env.WEB_ORIGIN || 'http://localhost:8081' })
+const server = createApp(store, {
+  email,
+  password,
+  webOrigin: process.env.WEB_ORIGIN || 'http://localhost:8081',
+  partnerApiKeys: process.env.PARTNER_API_KEYS,
+})
   .listen(port, host, () => console.log(`Culture API listening on ${host}:${port}`));
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.once(signal, () => server.close(() => store.close()));

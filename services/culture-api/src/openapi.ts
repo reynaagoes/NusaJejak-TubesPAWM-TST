@@ -83,6 +83,19 @@ export const openapi = {
         500: internal,
       } },
     },
+    '/api/partner/destinations': {
+      get: {
+        tags: ['Mitra'],
+        summary: 'Daftar destinasi untuk mitra (X-API-Key)',
+        description: 'Endpoint khusus mitra yang dilindungi oleh header X-API-Key dari PARTNER_API_KEYS.',
+        security: [{ ApiKeyAuth: [] }],
+        responses: {
+          200: response('Katalog dengan ID stabil untuk mitra.', closedObject({ items: array(ref('Destination')) }), { items: [destinationExample] }),
+          401: error('Header X-API-Key kosong atau tidak cocok.', 'INVALID_API_KEY', 'API key mitra tidak valid.'),
+          500: internal,
+        },
+      },
+    },
     '/api/destinations/{id}': {
       get: { tags: ['Destinasi'], summary: 'Detail destinasi dan narasi budaya', parameters: [idParameter('ID atau slug destinasi.', 'wae-rebo')], responses: {
         200: response('Detail, narasi jika tersedia, dan kegiatan terbit terkait.', ref('DestinationDetail'), { ...destinationExample,
@@ -159,7 +172,10 @@ export const openapi = {
     },
   },
   components: {
-    securitySchemes: { bearerSession: { type: 'http', scheme: 'bearer', description: 'Token sesi buram yang diperoleh dari login.' } },
+    securitySchemes: {
+      bearerSession: { type: 'http', scheme: 'bearer', description: 'Token sesi buram yang diperoleh dari login.' },
+      ApiKeyAuth: { type: 'apiKey', in: 'header', name: 'X-API-Key', description: 'Kunci API mitra dari PARTNER_API_KEYS.' },
+    },
     schemas: {
       Error: closedObject({ error: string, code: string, fields: { type: 'object', additionalProperties: array(string) } }, ['error', 'code']),
       Destination: { type: 'object', properties: destinationProperties(), required: [

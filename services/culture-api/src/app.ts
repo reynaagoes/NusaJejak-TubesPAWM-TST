@@ -1,6 +1,6 @@
 import express, { type ErrorRequestHandler, type RequestHandler, type Response } from 'express';
 import { z } from 'zod';
-import { createAuth } from './auth.ts';
+import { createAuth, requirePartnerApiKey } from './auth.ts';
 import { catalog, destinationCard, destinations, type CulturalEvent } from './catalog.ts';
 import { availability, registrationSchema } from './domain.ts';
 import { createDocsRouter } from './openapi.ts';
@@ -15,7 +15,7 @@ const requireJson: RequestHandler = (req, res, next) => {
   next();
 };
 
-export function createApp(store: ReturnType<typeof createStore>, config: { email?: string; password?: string; webOrigin?: string } = {}) {
+export function createApp(store: ReturnType<typeof createStore>, config: { email?: string; password?: string; webOrigin?: string; partnerApiKeys?: string } = {}) {
   const app = express();
   const auth = createAuth(store, config);
   const eventSummary = (event: CulturalEvent, now: number) => {
@@ -27,7 +27,7 @@ export function createApp(store: ReturnType<typeof createStore>, config: { email
   app.use((req, res, next) => {
     res.vary('Origin');
     if (config.webOrigin && req.get('Origin') === config.webOrigin) {
-      res.set({ 'Access-Control-Allow-Origin': config.webOrigin, 'Access-Control-Allow-Headers': 'Content-Type, Authorization', 'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS' });
+      res.set({ 'Access-Control-Allow-Origin': config.webOrigin, 'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-API-Key', 'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS' });
       if (req.method === 'OPTIONS') return res.sendStatus(204);
     }
     next();
@@ -58,7 +58,9 @@ export function createApp(store: ReturnType<typeof createStore>, config: { email
     if (!event || event.status === 'DRAFT') return sendError(res, 404, 'EVENT_NOT_FOUND', 'Kegiatan tidak ditemukan.');
     res.json(eventSummary(event, Date.now()));
   });
-  app.get('/api/destinations', (_req, res) => res.json({ items: destinations.map(destinationCard) }));
+  const listDestinations: RequestHandler = (_req, res) => res.json({ items: destinations.map(destinationCard) });
+  app.get('/api/destinations', listDestinations);
+  app.get('/api/partner/destinations', requirePartnerApiKey(config.partnerApiKeys), listDestinations);
   app.get('/api/destinations/:id', (req, res) => {
     const destination = catalog.getDestination(req.params.id);
     if (!destination) return sendError(res, 404, 'DESTINATION_NOT_FOUND', 'Destinasi tidak ditemukan.');
