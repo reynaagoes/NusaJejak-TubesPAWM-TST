@@ -1,5 +1,5 @@
 import { Link, useRouter } from 'expo-router';
-import { useRef, useState } from 'react';
+import { useRef, useState, type PropsWithChildren } from 'react';
 import { Image, Pressable, StyleSheet, Text, View, type ImageSourcePropType } from 'react-native';
 import { useBookmarks } from './bookmarks';
 import { availability, destinationLocation, eventDate, type Destination, type Event } from './catalog';
@@ -24,6 +24,43 @@ export function Brand() {
 
 export function Eyebrow({ children }: { children: React.ReactNode }) {
   return <Text style={styles.eyebrow}>{children}</Text>;
+}
+
+export function Tag({ label, tone = 'soft' }: { label: string; tone?: 'soft' | 'mist' | 'navy' }) {
+  return <View style={[styles.tag, tone === 'mist' && styles.tagMist, tone === 'navy' && styles.tagNavy]}>
+    <Text style={[styles.tagText, tone === 'mist' && styles.tagMistText, tone === 'navy' && styles.tagNavyText]}>{label}</Text>
+  </View>;
+}
+
+export function TimelineStep({ step, title, subtitle, last = false, active = false, children }: PropsWithChildren<{
+  step: string;
+  title: string;
+  subtitle?: string;
+  last?: boolean;
+  active?: boolean;
+}>) {
+  return <View style={styles.timelineRow}>
+    <View style={styles.timelineRail}>
+      <View style={[styles.stepBadge, active && styles.stepBadgeActive]}>
+        <Text style={[styles.stepBadgeText, active && styles.stepBadgeTextActive]}>{step}</Text>
+      </View>
+      {!last ? <View style={styles.timelineLine} /> : null}
+    </View>
+    <View style={[styles.timelineContent, last && styles.timelineContentLast]}>
+      <View style={styles.timelineCard}>
+        {subtitle ? <Eyebrow>{subtitle}</Eyebrow> : null}
+        <Text accessibilityRole="header" style={styles.timelineTitle}>{title}</Text>
+        <View style={styles.timelineBody}>{children}</View>
+      </View>
+    </View>
+  </View>;
+}
+
+export function DetailRow({ label, value }: { label: string; value: string }) {
+  return <View style={styles.detailRow}>
+    <Text style={styles.detailLabel}>{label}</Text>
+    <Text style={styles.detailValue}>{value}</Text>
+  </View>;
 }
 
 export function DestinationCover({ destination, showCredit = false }: { destination: Destination; showCredit?: boolean }) {
@@ -128,4 +165,26 @@ const styles = StyleSheet.create({
   eventFooter: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 6, marginTop: 4 },
   capacity: { borderRadius: 8, backgroundColor: palette.accentSoft, color: palette.navy, fontSize: 13,
     fontWeight: '700', paddingVertical: 5, paddingHorizontal: 8 },
+  tag: { alignSelf: 'flex-start', borderRadius: 999, backgroundColor: palette.accentSoft, paddingHorizontal: 10, paddingVertical: 4 },
+  tagMist: { backgroundColor: palette.mist },
+  tagNavy: { backgroundColor: palette.navy },
+  tagText: { color: palette.accent, fontSize: 12, fontWeight: '700' },
+  tagMistText: { color: palette.navy },
+  tagNavyText: { color: palette.white },
+  timelineRow: { flexDirection: 'row', alignItems: 'stretch', gap: 12 },
+  timelineRail: { width: 28, alignItems: 'center' },
+  stepBadge: { width: 28, height: 28, borderRadius: 14, backgroundColor: palette.white, borderWidth: 1.5, borderColor: palette.terracotta,
+    alignItems: 'center', justifyContent: 'center', marginTop: 2 },
+  stepBadgeActive: { backgroundColor: palette.navy, borderColor: palette.navy },
+  stepBadgeText: { color: palette.accent, fontFamily: font.heading, fontSize: 12 },
+  stepBadgeTextActive: { color: palette.white },
+  timelineLine: { flex: 1, width: 2, backgroundColor: palette.line, marginVertical: 4 },
+  timelineContent: { flex: 1, paddingBottom: 14 },
+  timelineContentLast: { paddingBottom: 4 },
+  timelineCard: { backgroundColor: palette.white, borderRadius: 20, borderWidth: 1, borderColor: palette.line, padding: 16, gap: 8 },
+  timelineTitle: { fontSize: 19, lineHeight: 25, fontFamily: font.heading, color: palette.navy },
+  timelineBody: { gap: 10 },
+  detailRow: { gap: 2, paddingTop: 6, borderTopWidth: 1, borderColor: palette.line },
+  detailLabel: { color: palette.muted, fontSize: 12, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.6 },
+  detailValue: { color: palette.ink, fontSize: 14, lineHeight: 21, fontFamily: font.body },
 });
