@@ -169,7 +169,7 @@ export default function JourneyDetail() {
                 {nex.status === 'unavailable' ? (
                   <FallbackPartnerCard
                     title="NEX LangkahBelajar belum aktif"
-                    message="Panduan tahap belajar keluarga membutuhkan koneksi aktif atau kunci mitra X-API-Key. Rencana utama tetap dapat digunakan."
+                    message="Panduan tahap belajar keluarga membutuhkan koneksi aktif atau kunci akses mitra. Rencana utama tetap dapat digunakan."
                     icon="school-outline"
                     onRetry={integration.retry}
                   />
