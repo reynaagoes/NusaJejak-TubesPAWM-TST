@@ -15,6 +15,86 @@ export type DestinationDetail = Destination & {
   narrative?: { title: string; body: string; sourceLabel: string; sourceUrl: string };
 };
 
+export type BadgeCode = 'BRONZE' | 'SILVER' | 'GOLD' | 'PLATINUM';
+
+export type BadgeTier = {
+  level: 1 | 2 | 3 | 4;
+  code: BadgeCode;
+  name: string;
+  benefit: string;
+  nextTierName: string | null;
+  nextRequirement: string | null;
+};
+
+export type PeerRating = {
+  id: number;
+  eventId: string;
+  eventTitle: string;
+  raterUserId: string;
+  raterName: string;
+  score: number;
+  comment: string;
+  createdAt: string;
+};
+
+export type ParticipantTrust = {
+  userId: string;
+  fullName: string;
+  bio: string;
+  participants: number;
+  registeredAt: string;
+  subscriptionTier: 'FREE' | 'PLUS';
+  avgRating: number;
+  ratingCount: number;
+  completedEventsCount: number;
+  provincesVisitedCount: number;
+  badge: BadgeTier;
+  isSelf: boolean;
+  canRate: boolean;
+  myRating: { score: number; comment: string; createdAt: string } | null;
+};
+
+export type EventParticipantsResponse = {
+  eventId: string;
+  viewerIsParticipant: boolean;
+  items: ParticipantTrust[];
+};
+
+export type PublicUserProfile = {
+  userId: string;
+  fullName: string;
+  bio: string;
+  subscriptionTier: 'FREE' | 'PLUS';
+  avgRating: number;
+  ratingCount: number;
+  completedEventsCount: number;
+  provincesVisitedCount: number;
+  visitedProvinces: string[];
+  badge: BadgeTier;
+  recentRatings: PeerRating[];
+};
+
+export type UserProfile = PublicUserProfile & {
+  email: string;
+  subscriptionStartedAt: string | null;
+  registrations: {
+    id: string;
+    eventId: string;
+    eventTitle: string;
+    destinationName: string;
+    province: string;
+    participants: number;
+    createdAt: string;
+  }[];
+  subscriptionOrders: {
+    id: string;
+    planCode: string;
+    amountIdr: number;
+    status: string;
+    createdAt: string;
+  }[];
+};
+
 export function destinationLocation(destination: Destination) {
   return [destination.regency, destination.province].filter(Boolean).join(' · ');
 }

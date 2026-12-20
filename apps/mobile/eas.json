@@ -2,8 +2,13 @@
   "build": {
     "preview": {
       "distribution": "internal",
-      "env": { "EXPO_PUBLIC_CULTURE_API_URL": "https://nusajejak.stei.site" },
-      "android": { "buildType": "apk" }
+      "env": {
+        "EXPO_PUBLIC_CULTURE_API_URL": "https://nusajejak.stei.site/api",
+        "EXPO_PUBLIC_JOURNEY_API_URL": "https://nusa-jejak-tubes-pawm-tst.vercel.app"
+      },
+      "android": {
+        "buildType": "apk"
+      }
     }
   }
 }

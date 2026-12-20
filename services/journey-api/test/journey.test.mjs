@@ -107,11 +107,13 @@ test('combines Bali curated spots with Ubud coordinate fallback and NEX family l
   assert.deepEqual(await second.json(), result);
   assert.equal(result.destinationId, 'ubud');
   assert.equal(result.partners.senandikaSunyi.status, 'available');
+  assert.equal(result.partners.senandikaSunyi.source, 'live');
   assert.deepEqual(
     result.partners.senandikaSunyi.data.map(item => [item.slug, item.distanceKm, item.isSample]),
     [['demo-rumah-tenun', 1.67, true], ['jalur-sawah-sari', 14.03, false]],
   );
   assert.equal(result.partners.nex.status, 'available');
+  assert.equal(result.partners.nex.source, 'live');
   assert.deepEqual(
     result.partners.nex.data.prompts.map(item => [item.code, item.maxLevel]),
     [['INSTRUCTIONS', 2], ['ENGAGEMENT', 1], ['COUNTING', 3]],
@@ -128,7 +130,7 @@ test('combines Bali curated spots with Ubud coordinate fallback and NEX family l
   assert.equal(calls.length, 3);
 });
 
-test('uses Senandika partner endpoint when SENANDIKA_API_KEY is configured and degrades NEX cleanly when NEX_API_KEY is unset', async t => {
+test('uses Senandika partner endpoint when SENANDIKA_API_KEY is configured and falls back to cached snapshot when NEX_API_KEY is unset', async t => {
   const { get, calls, logs } = await serve(t, undefined, {
     senandikaApiKey: 'test-senandika-key',
     nexApiKey: '   ',
@@ -136,8 +138,13 @@ test('uses Senandika partner endpoint when SENANDIKA_API_KEY is configured and d
   const reply = await get();
   const data = await reply.json();
   assert.equal(data.partners.senandikaSunyi.status, 'available');
-  assert.equal(data.partners.nex.status, 'unavailable');
-  assert.equal(data.partners.nex.data, null);
+  assert.equal(data.partners.senandikaSunyi.source, 'live');
+  assert.equal(data.partners.nex.status, 'available');
+  assert.equal(data.partners.nex.source, 'cached_snapshot');
+  assert.equal(data.partners.nex.mitraStatus, 'offline_fallback');
+  assert.ok(data.partners.nex.cachedAt);
+  assert.ok(data.partners.nex.fallbackNote);
+  assert.ok(data.partners.nex.data.prompts.length > 0);
   assert.equal(calls.length, 2);
   assert.equal(calls[1].url.pathname, '/api/partner/destinations');
   assert.equal(calls[1].options.headers['X-API-Key'], 'test-senandika-key');
@@ -145,15 +152,24 @@ test('uses Senandika partner endpoint when SENANDIKA_API_KEY is configured and d
 });
 
 for (const [label, status] of [['authentication', 401], ['scope', 403], ['rate limit', 429]]) {
-  test('isolates NEX ' + label + ' failures without retrying them or leaking secrets', async t => {
+  test('isolates NEX ' + label + ' failures without retrying them, falls back to cached snapshot, and supports strict=true', async t => {
     const { get, calls, logs } = await serve(t, url => url.hostname === 'nex.stei.site'
       ? Response.json({ error: { code: 'DENIED', message: 'secret upstream detail' } }, { status }) : undefined);
     const reply = await get();
     const data = await reply.json();
     assert.equal(data.partners.senandikaSunyi.status, 'available');
-    assert.equal(data.partners.nex.status, 'unavailable');
+    assert.equal(data.partners.senandikaSunyi.source, 'live');
+    assert.equal(data.partners.nex.status, 'available');
+    assert.equal(data.partners.nex.source, 'cached_snapshot');
+    assert.equal(data.partners.nex.mitraStatus, 'offline_fallback');
     assert.equal(calls.length, 3);
     assert.deepEqual(logs, [{ requestId: reply.headers.get('x-request-id'), upstream: 'nex', reason: 'http_' + status }]);
+
+    const strictReply = await get('/api/journeys/ubud?strict=true');
+    const strictData = await strictReply.json();
+    assert.equal(strictData.partners.nex.status, 'unavailable');
+    assert.equal(strictData.partners.nex.source, 'unavailable');
+    assert.equal(strictData.partners.nex.data, null);
   });
 }
 
@@ -179,15 +195,17 @@ test('marks Senandika Sunyi as no_coverage outside Bali without calling it and d
   });
   const first = await (await get('/api/journeys/kotagede')).json();
   assert.equal(first.partners.senandikaSunyi.status, 'no_coverage');
-  assert.equal(first.partners.nex.status, 'unavailable');
+  assert.equal(first.partners.nex.status, 'available');
+  assert.equal(first.partners.nex.source, 'cached_snapshot');
   const second = await (await get('/api/journeys/kotagede')).json();
   assert.equal(second.partners.senandikaSunyi.status, 'no_coverage');
   assert.equal(second.partners.nex.status, 'available');
+  assert.equal(second.partners.nex.source, 'live');
   assert.equal(calls.filter(call => call.url.hostname === 'senandika-sunyi.stei.site').length, 0);
   assert.equal(calls.length, 3);
 });
 
-test('timeouts and invalid partner data preserve a core response for a two-provider outage', async t => {
+test('timeouts and invalid partner data fall back to cached snapshots and honor strict=true', async t => {
   const { get } = await serve(t, (url, { signal }) => {
     if (url.hostname === 'senandika-sunyi.stei.site') return new Promise((_resolve, reject) => {
       signal.addEventListener('abort', () => reject(signal.reason), { once: true });
@@ -199,8 +217,18 @@ test('timeouts and invalid partner data preserve a core response for a two-provi
   assert.equal(response.status, 200);
   const result = await response.json();
   assert.equal(result.destinationId, 'ubud');
-  assert.equal(result.partners.senandikaSunyi.status, 'unavailable');
-  assert.equal(result.partners.nex.status, 'unavailable');
+  assert.equal(result.partners.senandikaSunyi.status, 'available');
+  assert.equal(result.partners.senandikaSunyi.source, 'cached_snapshot');
+  assert.equal(result.partners.senandikaSunyi.mitraStatus, 'offline_fallback');
+  assert.ok(result.partners.senandikaSunyi.data.length > 0);
+  assert.equal(result.partners.nex.status, 'available');
+  assert.equal(result.partners.nex.source, 'cached_snapshot');
+  assert.equal(result.partners.nex.mitraStatus, 'offline_fallback');
+  assert.ok(result.partners.nex.data.prompts.length > 0);
+
+  const strict = await (await get('/api/journeys/ubud?strict=true')).json();
+  assert.equal(strict.partners.senandikaSunyi.status, 'unavailable');
+  assert.equal(strict.partners.nex.status, 'unavailable');
 });
 
 test('rejects invalid route input before calling upstreams and returns truthful Culture errors', async t => {

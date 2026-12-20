@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import { createCatalog, destinations, events } from '../src/catalog.ts';
-import { availability, registrationSchema } from '../src/domain.ts';
+import { availability, computeBadgeTier, registrationSchema } from '../src/domain.ts';
 import { createStore } from '../src/store.ts';
 
 const event = events[0];
@@ -97,4 +97,28 @@ test('production startup rejects a memory database', () => {
   assert.ifError(result.error);
   assert.equal(result.status, 1);
   assert.match(result.stderr, /Production DATABASE_PATH must be a filesystem path/);
+});
+
+test('computes reputation-based badge tiers accurately across all four levels', () => {
+  const bronze = computeBadgeTier({ completedEventsCount: 1, provincesVisitedCount: 1, avgRating: 5.0 });
+  assert.equal(bronze.level, 1);
+  assert.equal(bronze.code, 'BRONZE');
+  assert.equal(bronze.name, 'Perintis');
+
+  const silver = computeBadgeTier({ completedEventsCount: 2, provincesVisitedCount: 1, avgRating: 4.0 });
+  assert.equal(silver.level, 2);
+  assert.equal(silver.code, 'SILVER');
+  assert.equal(silver.name, 'Penjelajah');
+  assert.equal(silver.nextTierName, 'Pelestari');
+
+  const gold = computeBadgeTier({ completedEventsCount: 5, provincesVisitedCount: 1, avgRating: 4.5 });
+  assert.equal(gold.level, 3);
+  assert.equal(gold.code, 'GOLD');
+  assert.equal(gold.name, 'Pelestari');
+
+  const platinum = computeBadgeTier({ completedEventsCount: 10, provincesVisitedCount: 2, avgRating: 4.8 });
+  assert.equal(platinum.level, 4);
+  assert.equal(platinum.code, 'PLATINUM');
+  assert.equal(platinum.name, 'Duta Budaya');
+  assert.equal(platinum.nextTierName, null);
 });

@@ -61,6 +61,7 @@ const demoMarker = /\b(?:test|tes|dummy|simulasi|demo|contoh)\b/i;
 
 const fallbackCoordinates = new Map([
   ['ubud', { latitude: -8.5069, longitude: 115.2625 }],
+  ['desa-penglipuran', { latitude: -8.4225, longitude: 115.359 }],
 ]);
 
 export function resolveCoordinates(destination) {
@@ -167,14 +168,7 @@ function buildPrompt(code, destination) {
   }
 }
 
-export async function nexLearningGuide(read, destination, { origin = 'https://nex.stei.site', apiKey = '' } = {}) {
-  const key = apiKey.trim();
-  if (!key) {
-    const error = new Error('missing_api_key');
-    error.kind = 'missing_api_key';
-    throw error;
-  }
-  const { skills } = await read(new URL('/api/partner/skills', origin), nexSkillsSchema, { 'X-API-Key': key });
+export function buildNexGuide(skills, destination) {
   const byCode = new Map();
   for (const skill of skills) {
     if (!byCode.has(skill.code)) byCode.set(skill.code, skill.maxLevel);
@@ -190,6 +184,25 @@ export async function nexLearningGuide(read, destination, { origin = 'https://ne
       activity: buildPrompt(code, destination),
     }));
   return { focus, prompts };
+}
+
+export async function nexLearningGuide(read, destination, { origin = 'https://nex.stei.site', apiKey = '' } = {}) {
+  const key = apiKey.trim();
+  if (!key) {
+    const error = new Error('missing_api_key');
+    error.kind = 'missing_api_key';
+    throw error;
+  }
+  const { skills } = await read(new URL('/api/partner/skills', origin), nexSkillsSchema, { 'X-API-Key': key });
+  return buildNexGuide(skills, destination);
+}
+
+export function isBaliDestination(destination) {
+  return normal(destination.province) === 'bali';
+}
+
+export function computeDistanceKm(lat, lon, targetLat, targetLon) {
+  return Math.round(distance(lat, lon, targetLat, targetLon) * 100) / 100;
 }
 
 function distance(lat, lon, targetLat, targetLon) {

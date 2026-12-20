@@ -1,12 +1,15 @@
+import { Ionicons } from '@expo/vector-icons';
 import { Link, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Linking, StyleSheet, Text, View } from 'react-native';
 import { ApiService } from '../../src/ApiService';
 import { useBookmarks } from '../../src/bookmarks';
 import { destinationLocation, type DestinationDetail } from '../../src/catalog';
-import { DestinationCover, DetailRow, EventCard, Eyebrow, Tag, TimelineStep } from '../../src/editorial';
+import { EventCard, GradientHeader, PlusPill, StateView } from '../../src/components';
+import { DestinationCover, DetailRow, Tag, TimelineStep } from '../../src/editorial';
 import { journeyConfigured, type CuratedSpot, type Journey, type LearningPrompt, type Source } from '../../src/journey';
-import { Action, Card, Copy, Feedback, Heading, Loading, Page, ScreenIntro, font, palette, useResource } from '../../src/ui';
+import { colors, fonts, iconThemes, radius } from '../../src/theme/tokens';
+import { Action, Copy, Feedback, Page, useResource } from '../../src/ui';
 
 const number = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2 });
 
@@ -39,116 +42,242 @@ export default function JourneyDetail() {
     finally { setSaving(false); }
   }
 
-  return <Page>
-    {!destination || core.error ? <Loading error={core.error} retry={core.retry} /> : null}
-    {destination ? <>
-      <View style={styles.headerBlock}>
-        <View style={styles.tagRow}>
-          <Tag label={destination.category} tone="mist" />
-          {destination.isSample ? <Tag label="Katalog contoh" tone="soft" /> : null}
+  return (
+    <Page>
+      {!destination || core.error ? (
+        <StateView
+          mode={core.error ? 'error' : 'loading'}
+          title={core.error ? 'Gagal memuat destinasi' : 'Menyusun rencana perjalanan…'}
+          message={core.error || undefined}
+          onRetry={core.retry}
+        />
+      ) : (
+        <>
+          {/* Trip Itinerary Summary Header */}
+          <GradientHeader style={styles.itineraryHero}>
+            <View style={styles.tagRow}>
+              <View style={styles.heroPill}>
+                <Ionicons name="git-network" size={12} color="#FDE68A" />
+                <Text style={styles.heroPillText}>TRIP ITINERARY</Text>
+              </View>
+              {nearestSpot?.distanceKm !== null && nearestSpot?.distanceKm !== undefined ? (
+                <View style={styles.heroPill}>
+                  <Ionicons name="navigate" size={12} color="#FFFFFF" />
+                  <Text style={styles.heroPillText}>~{number.format(nearestSpot.distanceKm)} km radius</Text>
+                </View>
+              ) : null}
+            </View>
+            <Text style={styles.heroTitle}>{destination.name}</Text>
+            <Text style={styles.heroSub}>{destinationLocation(destination)} · {destination.category}</Text>
+            {primaryPrompt ? (
+              <Text style={styles.heroHint}>
+                Fokus keluarga: {primaryPrompt.label} (Tahap 1–{primaryPrompt.maxLevel})
+              </Text>
+            ) : null}
+          </GradientHeader>
+
+          <DestinationCover destination={destination} showCredit />
+
+          <View style={styles.plusBanner}>
+            <PlusPill label="Trip Pass" />
+            <Text style={styles.plusBannerText}>
+              NusaJejak Trip Pass (Rp15.000 / 30 hari): bebas biaya platform Rp3.000 & akses penuh Rangkai Jejak.
+            </Text>
+          </View>
+
+          <View style={styles.actionRow}>
+            <View style={{ flex: 1 }}>
+              <Action label="Kisah Destinasi" variant="teal" compact icon="book-outline"
+                onPress={() => router.push({ pathname: '/destination/[id]', params: { id: destination.id } })} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Action label={isSaved ? 'Tersimpan' : 'Simpan Jejak'} variant="light" compact
+                icon={isSaved ? 'heart' : 'heart-outline'}
+                disabled={saved.status !== 'ready' || saving}
+                onPress={() => { void toggleSaved(destination.id); }} />
+            </View>
+          </View>
+          {actionError ? <Feedback message={actionError} /> : null}
+
+          {!journeyConfigured ? (
+            <FallbackPartnerCard
+              title="Layanan mitra belum terhubung"
+              message="Destinasi dan kegiatan NusaJejak tetap dapat dijelajahi seperti biasa."
+              icon="link-outline"
+            />
+          ) : null}
+          {journeyConfigured && (!result || integrationError) ? (
+            <StateView
+              mode={integrationError ? 'error' : 'loading'}
+              title={integrationError ? 'Gagal memuat mitra Rangkai Jejak' : 'Menghubungkan Senandika Sunyi & NEX…'}
+              message={integrationError || undefined}
+              onRetry={integration.retry}
+            />
+          ) : null}
+
+          {/* Vertical Visual Timeline Stepper */}
+          <View style={styles.timelineSection}>
+            <Text style={styles.sectionTitle}>Linimasa Perjalanan</Text>
+
+            <TimelineStep step="01" active color={colors.teal} title={destination.name}
+              subtitle="NusaJejak · Titik Awal" last={!senandika && !nex && !hasEvents}>
+              <Copy>{destination.overview || destination.summary}</Copy>
+              {destination.etiquette[0] ? <DetailRow label="Etika utama" value={destination.etiquette[0]} /> : null}
+            </TimelineStep>
+
+            {senandika ? (
+              <TimelineStep step="02" color={colors.orange} title="Persinggahan Tenang Sekitar Titik Awal"
+                subtitle={`Senandika Sunyi · K02`} last={!nex && !hasEvents}>
+                {senandika.source === 'cached_snapshot' ? (
+                  <SnapshotNotice note={senandika.fallbackNote} onRetry={integration.retry} />
+                ) : null}
+                {senandika.status === 'unavailable' ? (
+                  <FallbackPartnerCard
+                    title="Senandika Sunyi sedang tidak terjangkau"
+                    message="Kurasi tempat tenang Bali sementara belum dapat dimuat. Anda dapat mencoba muat ulang atau membuka dokumentasi mitra."
+                    icon="cloud-offline-outline"
+                    onRetry={integration.retry}
+                  />
+                ) : null}
+                {senandika.status === 'no_coverage' ? (
+                  <FallbackPartnerCard
+                    title="Cakupan wilayah khusus Bali"
+                    message="Saat ini kurasi Senandika Sunyi berfokus pada destinasi slow-travel di Provinsi Bali."
+                    icon="map-outline"
+                  />
+                ) : null}
+                {senandika.status === 'empty' ? (
+                  <FallbackPartnerCard
+                    title="Belum ada persinggahan terdekat"
+                    message="Tidak ditemukan rekomendasi Senandika Sunyi dalam jangkauan perjalanan dari destinasi ini."
+                    icon="compass-outline"
+                  />
+                ) : null}
+                {senandika.data?.map((spot, index) => (
+                  <SpotSummary key={spot.slug} spot={spot} index={index} onMapError={setActionError} />
+                ))}
+                <SourceLink source={senandika} />
+              </TimelineStep>
+            ) : null}
+
+            {nex ? (
+              <TimelineStep step={senandika ? '03' : '02'} color={colors.navyAccent}
+                title="Jejak Belajar Keluarga" subtitle="NEX · LangkahBelajar" last={!hasEvents}>
+                {nex.source === 'cached_snapshot' ? (
+                  <SnapshotNotice note={nex.fallbackNote} onRetry={integration.retry} />
+                ) : null}
+                {nex.status === 'unavailable' ? (
+                  <FallbackPartnerCard
+                    title="NEX LangkahBelajar belum aktif"
+                    message="Panduan tahap belajar keluarga membutuhkan koneksi aktif atau kunci mitra X-API-Key. Rencana utama tetap dapat digunakan."
+                    icon="school-outline"
+                    onRetry={integration.retry}
+                  />
+                ) : null}
+                {nex.status === 'empty' ? (
+                  <FallbackPartnerCard
+                    title="Belum ada tahap keterampilan cocok"
+                    message="Belum ada rekomendasi aktivitas belajar yang sesuai dengan kategori destinasi ini."
+                    icon="sparkles-outline"
+                  />
+                ) : null}
+                {nex.data ? (
+                  <>
+                    <Tag label={nex.data.focus} tone="platinum" />
+                    {nex.data.prompts.map(prompt => <PromptSummary key={prompt.code} item={prompt} />)}
+                  </>
+                ) : null}
+                <SourceLink source={nex} />
+              </TimelineStep>
+            ) : null}
+
+            {hasEvents ? (
+              <TimelineStep step={senandika && nex ? '04' : senandika || nex ? '03' : '02'}
+                color={colors.success} title="Kegiatan Budaya di Destinasi"
+                subtitle="Pertukaran Budaya · NusaJejak" last>
+                {destination.events.map(event => <EventCard key={event.id} event={event} />)}
+              </TimelineStep>
+            ) : null}
+          </View>
+
+          <Action label="Pilih destinasi lain" variant="link" onPress={() => router.navigate('/journey')} />
+        </>
+      )}
+    </Page>
+  );
+}
+
+function SnapshotNotice({ note, onRetry }: { note?: string; onRetry: () => void }) {
+  return (
+    <View style={styles.snapshotBox}>
+      <View style={styles.snapshotRow}>
+        <View style={styles.snapshotPill}>
+          <Ionicons name="cloud-offline-outline" size={12} color={colors.orange} />
+          <Text style={styles.snapshotPillText}>Data tersimpan terakhir · Mitra offline</Text>
         </View>
-        <ScreenIntro title={destination.name} description={destinationLocation(destination)} />
+        <Text accessibilityRole="button" onPress={onRetry} style={styles.snapshotRetry}>
+          Muat ulang live
+        </Text>
       </View>
+      {note ? <Text style={styles.snapshotNote}>{note}</Text> : null}
+    </View>
+  );
+}
 
-      <DestinationCover destination={destination} showCredit />
-
-      <View style={styles.plan}>
-        <Text style={styles.kicker}>RANGKAI JEJAK · ITINERARI</Text>
-        <Text accessibilityRole="header" style={styles.planTitle}>Ringkasan rencana kunjungan</Text>
-        <Text style={styles.planCopy}>{destination.summary}</Text>
-        {nearestSpot ? <Text style={styles.planCopy}>
-          Persinggahan terdekat kurasi Senandika Sunyi: {nearestSpot.title}
-          {nearestSpot.distanceKm !== null ? ` (${number.format(nearestSpot.distanceKm)} km dari titik awal)` : ''}.
-        </Text> : null}
-        {primaryPrompt ? <Text style={styles.planCopy}>
-          Fokus belajar keluarga ({primaryPrompt.label} · Tahap 1–{primaryPrompt.maxLevel}): {primaryPrompt.activity}
-        </Text> : null}
+function FallbackPartnerCard({ title, message, icon, onRetry }: {
+  title: string;
+  message: string;
+  icon: React.ComponentProps<typeof Ionicons>['name'];
+  onRetry?: () => void;
+}) {
+  return (
+    <View style={styles.fallbackCard}>
+      <View style={styles.fallbackHead}>
+        <View style={styles.fallbackIcon}>
+          <Ionicons name={icon} size={18} color={colors.warning} />
+        </View>
+        <Text style={styles.fallbackTitle}>{title}</Text>
       </View>
-
-      <View style={styles.actionGroup}>
-        <Action label="Baca kisah destinasi" onPress={() => router.push({ pathname: '/destination/[id]', params: { id: destination.id } })} />
-        <Action label={isSaved ? 'Hapus titik awal dari tersimpan' : 'Simpan titik awal jejak'} variant="secondary"
-          disabled={saved.status !== 'ready' || saving} onPress={() => { void toggleSaved(destination.id); }} />
-      </View>
-      {saved.status === 'unavailable' ? <Copy>Penyimpanan perangkat sedang tidak tersedia.</Copy> : null}
-      {actionError ? <Feedback message={actionError} /> : null}
-
-      {!journeyConfigured ? <Card title="Layanan mitra belum terhubung"><Copy>Destinasi dan kegiatan NusaJejak tetap dapat digunakan.</Copy></Card> : null}
-      {journeyConfigured && (!result || integrationError) ? <Loading error={integrationError} retry={integration.retry} /> : null}
-
-      <View style={styles.timelineSection}>
-        <Eyebrow>RANGKAIAN PERJALANAN</Eyebrow>
-        <Heading section>Linimasa kunjungan</Heading>
-
-        <TimelineStep step="01" active title={destination.name} subtitle="Titik awal · NusaJejak"
-          last={!senandika && !nex && !hasEvents}>
-          <Copy>{destination.overview || destination.summary}</Copy>
-          {destination.etiquette[0] ? <DetailRow label="Etika utama" value={destination.etiquette[0]} /> : null}
-        </TimelineStep>
-
-        {senandika ? <TimelineStep step="02" title="Persinggahan tenang di sekitar titik awal"
-          subtitle={senandika.name} last={!nex && !hasEvents}>
-          {senandika.status === 'unavailable' ? <Copy>Kurasi destinasi dari Senandika Sunyi sementara tidak dapat dimuat.</Copy> : null}
-          {senandika.status === 'no_coverage' ? <Copy>Kurasi Senandika Sunyi saat ini khusus melayani wilayah Bali.</Copy> : null}
-          {senandika.status === 'empty' ? <Copy>Belum ada persinggahan Senandika Sunyi dalam jangkauan perjalanan dari destinasi ini.</Copy> : null}
-          {senandika.data?.map((spot, index) => <SpotSummary key={spot.slug} spot={spot} index={index} onMapError={setActionError} />)}
-          <SourceLink source={senandika} />
-        </TimelineStep> : null}
-
-        {nex ? <TimelineStep step={senandika ? '03' : '02'} title="Jejak belajar keluarga"
-          subtitle={nex.name} last={!hasEvents}>
-          {nex.status === 'unavailable' ? <Copy>Panduan tahap keterampilan dari NEX LangkahBelajar belum tersedia (menunggu kunci mitra atau layanan sedang tidak terjangkau).</Copy> : null}
-          {nex.status === 'empty' ? <Copy>Belum ada tahap keterampilan yang cocok untuk kategori destinasi ini.</Copy> : null}
-          {nex.data ? <>
-            <Tag label={nex.data.focus} tone="mist" />
-            {nex.data.prompts.map(prompt => <PromptSummary key={prompt.code} item={prompt} />)}
-          </> : null}
-          <SourceLink source={nex} />
-        </TimelineStep> : null}
-
-        {hasEvents ? <TimelineStep step={senandika && nex ? '04' : senandika || nex ? '03' : '02'}
-          title="Kegiatan budaya di destinasi" subtitle="Pertukaran budaya · NusaJejak" last>
-          {destination.events.map(event => <EventCard key={event.id} event={event} />)}
-        </TimelineStep> : null}
-      </View>
-
-      {senandika?.status === 'unavailable' || nex?.status === 'unavailable'
-        ? <Action label="Muat ulang data mitra" variant="secondary" onPress={integration.retry} /> : null}
-      <Action label="Pilih destinasi lain" variant="link" onPress={() => router.navigate('/journey')} />
-    </> : null}
-  </Page>;
+      <Text style={styles.fallbackMsg}>{message}</Text>
+      {onRetry ? <Action label="Coba Muat Ulang" variant="secondary" compact icon="refresh" onPress={onRetry} /> : null}
+    </View>
+  );
 }
 
 function SpotSummary({ spot, index, onMapError }: { spot: CuratedSpot; index: number; onMapError: (message: string) => void }) {
   const distanceLabel = spot.distanceKm !== null ? `${number.format(spot.distanceKm)} km` : 'Jarak belum tersedia';
   const ratingLabel = spot.ratingAverage !== null && spot.ratingCount > 0
     ? `★ ${number.format(spot.ratingAverage)} (${spot.ratingCount})` : null;
-  return <View style={[styles.subStop, index === 0 && styles.subStopFirst]}>
-    <View style={styles.tagRow}>
-      <Tag label={spot.category} tone="soft" />
-      <Tag label={distanceLabel} tone="mist" />
-      {ratingLabel ? <Tag label={ratingLabel} tone="mist" /> : null}
-      {spot.isSample ? <Tag label="Contoh kurasi" tone="soft" /> : null}
+  return (
+    <View style={[styles.subStop, index === 0 && styles.subStopFirst]}>
+      <View style={styles.tagRow}>
+        <Tag label={spot.category} tone="soft" />
+        <Tag label={distanceLabel} tone="navy" />
+        {ratingLabel ? <Tag label={ratingLabel} tone="gold" /> : null}
+        {spot.isSample ? <Tag label="Contoh kurasi" tone="mist" /> : null}
+      </View>
+      <Text style={styles.subStopTitle}>{spot.title}</Text>
+      <Copy>{spot.review}</Copy>
+      <DetailRow label="Biaya" value={spot.cost} />
+      <DetailRow label="Akses" value={spot.access} />
+      <DetailRow label="Etika" value={spot.etiquette} />
+      <DetailRow label="Dicek lapangan" value={spot.checkedOn} />
+      <Action label="Lihat lokasi di peta" variant="light" compact icon="navigate-outline" onPress={() => { void openSpot(spot, onMapError); }} />
     </View>
-    <Text style={styles.subStopTitle}>{spot.title}</Text>
-    <Copy>{spot.review}</Copy>
-    <DetailRow label="Biaya" value={spot.cost} />
-    <DetailRow label="Akses" value={spot.access} />
-    <DetailRow label="Etika" value={spot.etiquette} />
-    <DetailRow label="Dicek lapangan" value={spot.checkedOn} />
-    <Action label="Lihat lokasi di peta" variant="secondary" compact onPress={() => { void openSpot(spot, onMapError); }} />
-  </View>;
+  );
 }
 
 function PromptSummary({ item }: { item: LearningPrompt }) {
-  return <View style={styles.subStop}>
-    <View style={styles.tagRow}>
-      <Tag label={item.code} tone="soft" />
-      <Tag label={`Tahap 1–${item.maxLevel}`} tone="mist" />
+  return (
+    <View style={styles.subStop}>
+      <View style={styles.tagRow}>
+        <Tag label={item.code} tone="platinum" />
+        <Tag label={`Tahap 1–${item.maxLevel}`} tone="navy" />
+      </View>
+      <Text style={styles.subStopTitle}>{item.label}</Text>
+      <Copy>{item.activity}</Copy>
     </View>
-    <Text style={styles.subStopTitle}>{item.label}</Text>
-    <Copy>{item.activity}</Copy>
-  </View>;
+  );
 }
 
 function SourceLink({ source }: { source: Source<unknown> }) {
@@ -166,16 +295,48 @@ async function openSpot(spot: CuratedSpot, setError: (message: string) => void) 
 }
 
 const styles = StyleSheet.create({
-  headerBlock: { gap: 4 },
+  itineraryHero: { borderRadius: radius.card, padding: 18, gap: 6 },
   tagRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  plan: { backgroundColor: palette.deep, gap: 8, borderRadius: 20, padding: 18 },
-  kicker: { fontFamily: font.heading, letterSpacing: 1.1, color: palette.accentLight, fontSize: 12 },
-  planTitle: { fontFamily: font.heading, color: palette.white, fontSize: 21, lineHeight: 28 },
-  planCopy: { fontFamily: font.body, color: palette.cream, fontSize: 15, lineHeight: 23 },
-  actionGroup: { gap: 10 },
-  timelineSection: { gap: 10, marginTop: 6 },
-  subStop: { gap: 8, paddingTop: 12, borderTopWidth: 1, borderColor: palette.line },
+  heroPill: {
+    flexDirection: 'row', alignItems: 'center', gap: 4,
+    backgroundColor: 'rgba(255,255,255,0.18)', borderRadius: radius.pill,
+    paddingHorizontal: 9, paddingVertical: 3,
+  },
+  heroPillText: { color: '#FFFFFF', fontSize: 10, fontWeight: '800', letterSpacing: 0.6 },
+  heroTitle: { color: '#FFFFFF', fontSize: 23, fontFamily: fonts.heading, marginTop: 2 },
+  heroSub: { color: 'rgba(255,255,255,0.88)', fontSize: 13, fontWeight: '600' },
+  heroHint: { color: '#FDE68A', fontSize: 12, fontWeight: '700', marginTop: 2 },
+  plusBanner: {
+    flexDirection: 'row', alignItems: 'center', gap: 10,
+    backgroundColor: colors.orangeSoft, borderWidth: 1, borderColor: colors.orangeBorder,
+    borderRadius: 14, padding: 12,
+  },
+  plusBannerText: { flex: 1, fontSize: 12, color: colors.navy, fontWeight: '600', lineHeight: 17 },
+  actionRow: { flexDirection: 'row', gap: 10 },
+  timelineSection: { gap: 10, marginTop: 4 },
+  sectionTitle: { fontSize: 18, fontFamily: fonts.heading, color: colors.textPrimary },
+  fallbackCard: {
+    backgroundColor: colors.warningSoft, borderWidth: 1, borderColor: colors.warningBorder,
+    borderRadius: 14, padding: 12, gap: 8,
+  },
+  fallbackHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  fallbackIcon: {
+    width: 30, height: 30, borderRadius: 10, backgroundColor: '#FFFFFF',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  fallbackTitle: { flex: 1, fontSize: 13, fontFamily: fonts.heading, color: '#92400E' },
+  fallbackMsg: { fontSize: 12, color: '#78350F', lineHeight: 18 },
+  subStop: { gap: 8, paddingTop: 12, borderTopWidth: 1, borderColor: colors.border },
   subStopFirst: { paddingTop: 4, borderTopWidth: 0 },
-  subStopTitle: { fontFamily: font.heading, color: palette.navy, fontSize: 17, lineHeight: 23 },
-  source: { color: palette.accent, fontFamily: font.heading, paddingTop: 6, paddingBottom: 2 },
+  subStopTitle: { fontFamily: fonts.heading, color: colors.textPrimary, fontSize: 15, lineHeight: 21 },
+  source: { color: colors.teal, fontFamily: fonts.heading, fontSize: 12, paddingTop: 4 },
+  snapshotBox: {
+    backgroundColor: colors.orangeSoft, borderWidth: 1, borderColor: colors.orangeBorder,
+    borderRadius: 10, padding: 10, gap: 6,
+  },
+  snapshotRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 6 },
+  snapshotPill: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  snapshotPillText: { fontSize: 11, fontWeight: '800', color: colors.orange },
+  snapshotRetry: { fontSize: 11, fontWeight: '800', color: colors.navy, textDecorationLine: 'underline' },
+  snapshotNote: { fontSize: 11, color: colors.textMuted, lineHeight: 16 },
 });

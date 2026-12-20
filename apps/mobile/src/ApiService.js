@@ -45,4 +45,23 @@ export const ApiService = {
     method: 'POST', headers: { 'Content-Type': 'application/json', ...authorization(token) },
     body: JSON.stringify(input),
   }),
+  eventParticipants: (id, token, signal) => culture('/events/' + encodeURIComponent(id) + '/participants', {
+    ...(token ? { headers: authorization(token) } : {}), signal,
+  }),
+  rateParticipant: (eventId, token, input) => culture('/events/' + encodeURIComponent(eventId) + '/ratings', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', ...authorization(token) },
+    body: JSON.stringify(input),
+  }),
+  profile: (token, signal) => culture('/profile', { headers: authorization(token), signal }),
+  updateProfile: (token, input) => culture('/profile', {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json', ...authorization(token) },
+    body: JSON.stringify(input),
+  }),
+  userProfile: (id, signal) => culture('/users/' + encodeURIComponent(id), { signal }),
+  subscribePlus: (token) => culture('/subscriptions/plus', {
+    method: 'POST', headers: authorization(token),
+  }),
+  cancelPlus: (token) => culture('/subscriptions/plus', {
+    method: 'DELETE', headers: authorization(token),
+  }),
 };

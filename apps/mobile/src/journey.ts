@@ -33,6 +33,10 @@ export type Source<T> = {
   name: string;
   docs: string;
   status: 'available' | 'empty' | 'no_coverage' | 'unavailable';
+  source?: 'live' | 'cached_snapshot' | 'unavailable';
+  mitraStatus?: 'offline_fallback' | string;
+  cachedAt?: string;
+  fallbackNote?: string;
   data: T | null;
 };
 

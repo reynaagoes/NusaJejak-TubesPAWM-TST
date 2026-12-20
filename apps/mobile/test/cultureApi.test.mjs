@@ -50,6 +50,25 @@ describe('Culture API configuration', () => {
       expect.objectContaining({ method: 'POST' }),
     );
   });
+
+  test('calls social trust, participant rating, and NusaJejak+ endpoints', async () => {
+    globalThis.fetch = jest.fn(async () => Response.json({ ok: true }));
+    await expect(ApiService.eventParticipants('demo-tari', 'tok')).resolves.toEqual({ ok: true });
+    expect(globalThis.fetch).toHaveBeenCalledWith(
+      origin + '/api/events/demo-tari/participants',
+      expect.objectContaining({ headers: { Authorization: 'Bearer tok' } }),
+    );
+    await expect(ApiService.rateParticipant('demo-tari', 'tok', { targetUserId: 'u_123', score: 5 })).resolves.toEqual({ ok: true });
+    expect(globalThis.fetch).toHaveBeenCalledWith(
+      origin + '/api/events/demo-tari/ratings',
+      expect.objectContaining({ method: 'POST' }),
+    );
+    await expect(ApiService.profile('tok')).resolves.toEqual({ ok: true });
+    await expect(ApiService.updateProfile('tok', { bio: 'Halo' })).resolves.toEqual({ ok: true });
+    await expect(ApiService.userProfile('u_123')).resolves.toEqual({ ok: true });
+    await expect(ApiService.subscribePlus('tok')).resolves.toEqual({ ok: true });
+    await expect(ApiService.cancelPlus('tok')).resolves.toEqual({ ok: true });
+  });
 });
 
 describe('Rangkai Jejak Journey API client', () => {

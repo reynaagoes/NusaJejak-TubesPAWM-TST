@@ -366,3 +366,119 @@ test('password reset issues hashed single-use tokens, revokes old sessions, and 
     email, token: freshForgot.debugToken, newPassword: 'another-password-123',
   })).status, 400);
 });
+
+test('migrates legacy accounts, supports participant trust profiles, two-way ratings, and NusaJejak+ subscription', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'nusajejak-social-'));
+  t.after(() => {
+    try { rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
+    catch { /* Windows WAL handle cleanup */ }
+  });
+  const path = join(dir, 'culture.sqlite');
+
+  // Seed legacy 4-column accounts table before store initialization
+  const legacy = new DatabaseSync(path);
+  legacy.exec('CREATE TABLE accounts (email TEXT PRIMARY KEY, full_name TEXT NOT NULL, salt TEXT NOT NULL, password_hash TEXT NOT NULL);');
+  legacy.prepare('INSERT INTO accounts VALUES (?, ?, ?, ?)').run('legacy@example.test', 'Legacy User', '00'.repeat(16), '11'.repeat(32));
+  legacy.close();
+
+  const store = createStore(path);
+  const server = createApp(store, config).listen(0, '127.0.0.1');
+  t.after(async () => {
+    await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+    store.close();
+  });
+  await once(server, 'listening');
+  const address = server.address();
+  assert(address && typeof address === 'object');
+  const base = 'http://127.0.0.1:' + address.port;
+  const req = (route: string, method: string, data?: unknown, token?: string) => fetch(base + route, {
+    method,
+    headers: { ...(data ? { 'Content-Type': 'application/json' } : {}), ...(token ? { Authorization: 'Bearer ' + token } : {}) },
+    ...(data ? { body: JSON.stringify(data) } : {}),
+  });
+
+  // Verify legacy row preserved with safe defaults
+  const legacyProfile = await (await req('/api/users/' + encodeURIComponent('legacy@example.test'), 'GET')).json();
+  assert.equal(legacyProfile.fullName, 'Legacy User');
+  assert.equal(legacyProfile.subscriptionTier, 'FREE');
+  assert.equal(legacyProfile.badge.code, 'BRONZE');
+
+  // Register two participants and an outsider
+  const userA = { email: 'alice@example.test', fullName: 'Alice Nusantara', password: 'strong-password-alice' };
+  const userB = { email: 'budi@example.test', fullName: 'Budi Pratama', password: 'strong-password-budi' };
+  const userC = { email: 'citra@example.test', fullName: 'Citra Outsider', password: 'strong-password-citra' };
+  for (const u of [userA, userB, userC]) {
+    assert.equal((await req('/api/auth/register', 'POST', u)).status, 201);
+  }
+  const tokenA = (await (await req('/api/auth/login', 'POST', { email: userA.email, password: userA.password })).json()).token;
+  const tokenB = (await (await req('/api/auth/login', 'POST', { email: userB.email, password: userB.password })).json()).token;
+  const tokenC = (await (await req('/api/auth/login', 'POST', { email: userC.email, password: userC.password })).json()).token;
+
+  // Profile update & NusaJejak+ subscription (does not alter reputation badge tier)
+  const updatedA = await req('/api/profile', 'PATCH', { bio: 'Suka tari tradisional dan kriya.' }, tokenA);
+  assert.equal(updatedA.status, 200);
+  assert.equal((await updatedA.json()).bio, 'Suka tari tradisional dan kriya.');
+
+  const plusRes = await req('/api/subscriptions/plus', 'POST', undefined, tokenA);
+  assert.equal(plusRes.status, 201);
+  const plusData = await plusRes.json();
+  assert.equal(plusData.order.planCode, 'NUSAJEJAK_PLUS');
+  assert.equal(plusData.order.amountIdr, 29000);
+  assert.equal(plusData.profile.subscriptionTier, 'PLUS');
+  assert.equal(plusData.profile.badge.code, 'BRONZE');
+
+  // Register Alice & Budi in demo-tari
+  assert.equal((await req('/api/events/demo-tari/register', 'POST', {
+    fullName: userA.fullName, email: userA.email, phone: '081234567890', participants: 1, agree: true,
+  }, tokenA)).status, 201);
+  assert.equal((await req('/api/events/demo-tari/register', 'POST', {
+    fullName: userB.fullName, email: userB.email, phone: '081298765432', participants: 1, agree: true,
+  }, tokenB)).status, 201);
+
+  // Public participant list never leaks phone/email and shows badge/plus status
+  const listRes = await req('/api/events/demo-tari/participants', 'GET', undefined, tokenA);
+  assert.equal(listRes.status, 200);
+  const listBody = await listRes.json();
+  assert.equal(JSON.stringify(listBody).includes('081234567890'), false);
+  assert.equal(JSON.stringify(listBody).includes('alice@example.test'), false);
+  assert.equal(listBody.viewerIsParticipant, true);
+  assert.equal(listBody.items.length, 2);
+  const aliceItem = listBody.items.find((item: { fullName: string }) => item.fullName === userA.fullName);
+  const budiItem = listBody.items.find((item: { fullName: string }) => item.fullName === userB.fullName);
+  assert.equal(aliceItem.subscriptionTier, 'PLUS');
+  assert.equal(aliceItem.isSelf, true);
+  assert.equal(budiItem.canRate, true);
+
+  // Self-rating, outsider rating, and valid two-way rating + duplicate rejection
+  assert.equal((await req('/api/events/demo-tari/ratings', 'POST', { targetUserId: aliceItem.userId, score: 5 }, tokenA)).status, 400);
+  assert.equal((await req('/api/events/demo-tari/ratings', 'POST', { targetUserId: budiItem.userId, score: 5 }, tokenC)).status, 403);
+
+  const rateAB = await req('/api/events/demo-tari/ratings', 'POST', {
+    targetUserId: budiItem.userId, score: 5, comment: 'Sangat menghormati aturan pura.',
+  }, tokenA);
+  assert.equal(rateAB.status, 201);
+  const rateABBody = await rateAB.json();
+  assert.equal(rateABBody.targetSummary.avgRating, 5);
+  assert.equal(rateABBody.targetSummary.ratingCount, 1);
+
+  // Duplicate rating blocked with 409
+  assert.equal((await req('/api/events/demo-tari/ratings', 'POST', { targetUserId: budiItem.userId, score: 4 }, tokenA)).status, 409);
+
+  // Two-way: Budi rates Alice back
+  const rateBA = await req('/api/events/demo-tari/ratings', 'POST', {
+    targetUserId: aliceItem.userId, score: 4, comment: 'Teman diskusi budaya yang baik.',
+  }, tokenB);
+  assert.equal(rateBA.status, 201);
+  assert.equal((await rateBA.json()).targetSummary.avgRating, 4);
+
+  // Public user trust profile reflects rating and review
+  const budiPublic = await (await req('/api/users/' + budiItem.userId, 'GET')).json();
+  assert.equal(budiPublic.avgRating, 5);
+  assert.equal(budiPublic.ratingCount, 1);
+  assert.equal(budiPublic.recentRatings[0].comment, 'Sangat menghormati aturan pura.');
+
+  // Cancel Plus resets tier back to FREE
+  const cancelRes = await req('/api/subscriptions/plus', 'DELETE', undefined, tokenA);
+  assert.equal(cancelRes.status, 200);
+  assert.equal((await cancelRes.json()).subscriptionTier, 'FREE');
+});

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import { destinationSchema, nexLearningGuide, senandikaSpots, sources } from './partners.mjs';
+import { FALLBACK_NOTE, getNexSnapshot, getSenandikaSnapshot, SNAPSHOT_CACHED_AT } from './snapshots.mjs';
 
 const bodyLimit = 512 * 1024;
 const validId = /^[a-z0-9][a-z0-9-]{0,95}$/;
@@ -29,7 +30,7 @@ function createReader(fetcher, allowedOrigins) {
       for (let attempt = 0; attempt < 2; attempt += 1) {
         const init = {
           ...(headers ? { headers } : {}),
-          signal: AbortSignal.timeout(3500),
+          signal: AbortSignal.timeout(4500),
           redirect: 'error',
         };
         const response = await fetcher(url, init);
@@ -86,10 +87,27 @@ function validatedOrigin(value, label) {
   return url.origin;
 }
 
-const outcome = (source, result, hasItems) => {
-  if (result.status === 'rejected') return { ...source, status: 'unavailable', data: null };
-  if (result.value === null) return { ...source, status: 'no_coverage', data: null };
-  return { ...source, status: hasItems(result.value) ? 'available' : 'empty', data: result.value };
+const outcome = (source, result, hasItems, { strict = false, getSnapshot } = {}) => {
+  if (result.status === 'rejected') {
+    if (!strict && getSnapshot) {
+      const snapshotData = getSnapshot();
+      if (snapshotData === null) {
+        return { ...source, status: 'no_coverage', source: 'live', data: null };
+      }
+      return {
+        ...source,
+        status: hasItems(snapshotData) ? 'available' : 'empty',
+        source: 'cached_snapshot',
+        mitraStatus: 'offline_fallback',
+        cachedAt: SNAPSHOT_CACHED_AT,
+        fallbackNote: FALLBACK_NOTE,
+        data: snapshotData,
+      };
+    }
+    return { ...source, status: 'unavailable', source: 'unavailable', data: null };
+  }
+  if (result.value === null) return { ...source, status: 'no_coverage', source: 'live', data: null };
+  return { ...source, status: hasItems(result.value) ? 'available' : 'empty', source: 'live', data: result.value };
 };
 
 export function createJourneyHandler({
@@ -124,9 +142,12 @@ export function createJourneyHandler({
       return send(405, { error: 'Gunakan GET.', code: 'METHOD_NOT_ALLOWED' });
     }
     let pathname = '/';
+    let strict = false;
     try {
       const rawUrl = req.url ?? '/';
-      pathname = /^https?:\/\//i.test(rawUrl) ? new URL(rawUrl).pathname : rawUrl.split('?')[0];
+      const parsed = /^https?:\/\//i.test(rawUrl) ? new URL(rawUrl) : new URL(rawUrl, 'http://localhost');
+      pathname = parsed.pathname;
+      strict = parsed.searchParams.get('strict') === 'true';
     } catch {
       return send(404, { error: 'Jejak tidak ditemukan.', code: 'ROUTE_NOT_FOUND' });
     }
@@ -159,8 +180,14 @@ export function createJourneyHandler({
     return send(200, {
       destinationId: destination.id,
       partners: {
-        senandikaSunyi: outcome(sources.senandikaSunyi, spots, result => result.length > 0),
-        nex: outcome(sources.nex, learning, result => result.prompts.length > 0),
+        senandikaSunyi: outcome(sources.senandikaSunyi, spots, result => result.length > 0, {
+          strict,
+          getSnapshot: () => getSenandikaSnapshot(destination),
+        }),
+        nex: outcome(sources.nex, learning, result => result.prompts.length > 0, {
+          strict,
+          getSnapshot: () => getNexSnapshot(destination),
+        }),
       },
     });
   };

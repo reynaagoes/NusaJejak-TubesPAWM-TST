@@ -11,7 +11,7 @@
         {
           "image": "./assets/brand-mark.png",
           "imageWidth": 112,
-          "backgroundColor": "#F7F4EC"
+          "backgroundColor": "#FFFFFF"
         }
       ],
       "expo-secure-store"

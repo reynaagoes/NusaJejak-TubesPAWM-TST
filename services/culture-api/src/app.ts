@@ -2,7 +2,7 @@ import express, { type ErrorRequestHandler, type RequestHandler, type Response }
 import { z } from 'zod';
 import { createAuth, requirePartnerApiKey } from './auth.ts';
 import { catalog, destinationCard, destinations, type CulturalEvent } from './catalog.ts';
-import { availability, registrationSchema } from './domain.ts';
+import { availability, profileUpdateSchema, registrationSchema, userRatingSchema } from './domain.ts';
 import { createDocsRouter } from './openapi.ts';
 import type { createStore } from './store.ts';
 
@@ -30,7 +30,7 @@ export function createApp(
   app.use((req, res, next) => {
     res.vary('Origin');
     if (config.webOrigin && req.get('Origin') === config.webOrigin) {
-      res.set({ 'Access-Control-Allow-Origin': config.webOrigin, 'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-API-Key', 'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS' });
+      res.set({ 'Access-Control-Allow-Origin': config.webOrigin, 'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-API-Key', 'Access-Control-Allow-Methods': 'GET, POST, PATCH, DELETE, OPTIONS' });
       if (req.method === 'OPTIONS') return res.sendStatus(204);
     }
     next();
@@ -80,6 +80,90 @@ export function createApp(
     const result = store.register(event, session.email, input.data);
     if (result.error) return sendError(res, 409, 'REGISTRATION_CONFLICT', result.error);
     res.set('Cache-Control', 'no-store').status(201).json(result);
+  });
+
+  app.get('/api/profile', (req, res) => {
+    const session = auth.authenticate(req.get('Authorization'));
+    if (!session) return res.status(401).json(auth.sessionRequired);
+    const profile = store.profile.getOwn(session.email, session.fullName ?? 'Akun Demo');
+    if (!profile) return sendError(res, 404, 'PROFILE_NOT_FOUND', 'Profil tidak ditemukan.');
+    res.set('Cache-Control', 'no-store').json(profile);
+  });
+
+  app.patch('/api/profile', requireJson, (req, res) => {
+    const session = auth.authenticate(req.get('Authorization'));
+    if (!session) return res.status(401).json(auth.sessionRequired);
+    const input = profileUpdateSchema.safeParse(req.body);
+    if (!input.success) {
+      return sendError(res, 400, 'INVALID_PROFILE', 'Data profil tidak valid.', input.error.flatten().fieldErrors);
+    }
+    const updated = store.profile.updateOwn(session.email, input.data, session.fullName ?? 'Akun Demo');
+    if (!updated) return sendError(res, 404, 'PROFILE_NOT_FOUND', 'Profil tidak ditemukan.');
+    res.set('Cache-Control', 'no-store').json(updated);
+  });
+
+  app.get('/api/users/:id', (req, res) => {
+    const profile = store.profile.getPublic(req.params.id);
+    if (!profile) return sendError(res, 404, 'USER_NOT_FOUND', 'Profil peserta tidak ditemukan.');
+    res.json(profile);
+  });
+
+  app.get('/api/events/:id/participants', (req, res) => {
+    const event = catalog.getEvent(req.params.id);
+    if (!event || event.status === 'DRAFT') return sendError(res, 404, 'EVENT_NOT_FOUND', 'Kegiatan tidak ditemukan.');
+    const session = auth.authenticate(req.get('Authorization'));
+    const data = store.social.listEventParticipants(event.id, session?.email);
+    res.set('Cache-Control', 'no-store').json({ eventId: event.id, ...data });
+  });
+
+  app.post<{ id: string }>('/api/events/:id/ratings', requireJson, (req, res) => {
+    const session = auth.authenticate(req.get('Authorization'));
+    if (!session) return res.status(401).json(auth.sessionRequired);
+    const input = userRatingSchema.safeParse(req.body);
+    if (!input.success) {
+      return sendError(res, 400, 'INVALID_RATING', 'Data rating tidak valid.', input.error.flatten().fieldErrors);
+    }
+    const event = catalog.getEvent(req.params.id);
+    if (!event || event.status === 'DRAFT') return sendError(res, 404, 'EVENT_NOT_FOUND', 'Kegiatan tidak ditemukan.');
+    const result = store.social.submitRating(event.id, session.email, input.data.targetUserId, input.data.score, input.data.comment ?? '');
+    if (result.status !== 201) return sendError(res, result.status, result.code, result.error);
+    res.set('Cache-Control', 'no-store').status(201).json({ rating: result.rating, targetSummary: result.targetSummary });
+  });
+
+  app.get('/api/subscriptions/plus', (req, res) => {
+    const session = auth.authenticate(req.get('Authorization'));
+    if (!session) return res.status(401).json(auth.sessionRequired);
+    const profile = store.profile.getOwn(session.email, session.fullName ?? 'Akun Demo');
+    if (!profile) return sendError(res, 404, 'PROFILE_NOT_FOUND', 'Profil tidak ditemukan.');
+    res.set('Cache-Control', 'no-store').json({
+      plan: {
+        code: 'NUSAJEJAK_PLUS',
+        name: 'NusaJejak+',
+        amountIdr: 29000,
+        perks: [
+          'Lencana pendukung NusaJejak+ pada profil dan daftar sesi',
+          'Ringkasan prioritas kegiatan & kuota terbatas',
+          'Mendukung pelestari budaya lokal (tidak memengaruhi Badge Tier reputasi)',
+        ],
+      },
+      subscriptionTier: profile.subscriptionTier,
+      subscriptionStartedAt: profile.subscriptionStartedAt,
+      orders: profile.subscriptionOrders,
+    });
+  });
+
+  app.post('/api/subscriptions/plus', (req, res) => {
+    const session = auth.authenticate(req.get('Authorization'));
+    if (!session) return res.status(401).json(auth.sessionRequired);
+    const activated = store.subscription.activatePlus(session.email, session.fullName ?? 'Akun Demo');
+    res.set('Cache-Control', 'no-store').status(201).json(activated);
+  });
+
+  app.delete('/api/subscriptions/plus', (req, res) => {
+    const session = auth.authenticate(req.get('Authorization'));
+    if (!session) return res.status(401).json(auth.sessionRequired);
+    const profile = store.subscription.cancelPlus(session.email, session.fullName ?? 'Akun Demo');
+    res.set('Cache-Control', 'no-store').json({ subscriptionTier: profile?.subscriptionTier ?? 'FREE', profile });
   });
   app.use((_req, res) => sendError(res, 404, 'ROUTE_NOT_FOUND', 'Endpoint tidak ditemukan.'));
   const handleError: ErrorRequestHandler = (error, _req, res, next) => {
